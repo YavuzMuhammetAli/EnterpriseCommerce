@@ -159,7 +159,16 @@ The item is locked. The balance change, its `Adjustment` movement (with the acto
 
 ## 7. Internal reservations
 
-These endpoints are for checkout orchestration by a future Order service (ADR-026 sections 6 to 10). The Gateway never routes `/internal/**`.
+These endpoints are for checkout orchestration by Order (ADR-026 sections 6 to 10). Since Phase 7, Order's `svc-order` calls them ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md) section 6). The Gateway never routes `/internal/**`.
+
+**What Order relies on.** `OrderConsumerContractTests` in `Inventory.IntegrationTests` pins it:
+
+- one reservation per order, with the key and reference `order-{orderId}`
+- an identical repeat answers `200` in the current state
+- `422 idempotency-key-reused` for another lifetime
+- the refusal types `insufficient-stock` and `inventory-item-not-found`
+- an idempotent release, and an overdue reservation that releases as `Expired`
+- `ReservationExpired` carrying the reference
 
 **Callers:**
 
@@ -247,4 +256,4 @@ Every error is RFC 9457 problem details. It has `type` `https://errors.enterpris
 
 - **Development:** the Gateway routes `/api/v1/inventory/**` on `localhost:7000` to the service (port 7104).
 - **Internal paths are never routed:** every `/internal/**` path answers `404` at the Gateway, including encoded and traversal forms.
-- **No other service and no BFF calls the merchant API yet.** Order will call the internal API directly, not through the Gateway.
+- **No other service and no BFF calls the merchant API yet.** Order calls the internal API directly, not through the Gateway.
