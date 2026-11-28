@@ -101,6 +101,15 @@ Any invalid value answers `400 validation-failed`. No other parameter, field or 
 
 It also depends on the `404` problem `type` `https://errors.enterprisecommerce.example/catalog/product-not-found`. A change to any of these is a breaking change for Cart. The consumer-contract test `CartConsumerContractTests` in `Catalog.IntegrationTests` pins them.
 
+**Consumer: Order** ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md) section 5, Phase 7). At checkout, Order revalidates every line of the cart with this read, anonymously.
+
+- It depends on the same fields and the same `404` type as Cart.
+- It also depends on two behaviours:
+  - a price change is visible on the very next read, because the order's price is fixed from it
+  - an archived product answers that `404`
+
+`OrderConsumerContractTests` in `Catalog.IntegrationTests` pins them.
+
 ### 2.3 Look up a published product by slug
 
 `GET /api/v1/catalog/products/lookup?tenantId={tenantId}&slug={slug}`. Slugs are unique per tenant, so both are required (`400` otherwise).
