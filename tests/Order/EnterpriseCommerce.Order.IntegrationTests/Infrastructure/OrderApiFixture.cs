@@ -1,18 +1,25 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
+using EnterpriseCommerce.Order.Application.Checkout;
+using EnterpriseCommerce.Order.Infrastructure.Checkout;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
 using Serilog.Core;
 
 namespace EnterpriseCommerce.Order.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// The real Order host on its own throwaway SQL Server database, with <see cref="TestTokenIssuer"/> as the token issuer.
+/// The real Order host on its own throwaway SQL Server database, with <see cref="TestTokenIssuer"/> as the token issuer
+/// and <see cref="StubServices"/> behind every HTTP client: Identity's token endpoint for <c>svc-order</c>, and Cart,
+/// Catalog and Inventory. The saga worker is off: tests run its cycles explicitly with <see cref="RunSagasAsync"/>, so
+/// every recovery step is deterministic. Kafka is not configured, so the relay is disabled and events stay pending.
 /// </summary>
 public class OrderApiFixture : IAsyncLifetime
 {
@@ -22,12 +29,20 @@ public class OrderApiFixture : IAsyncLifetime
     public const string UnreachableDatabase = "Server=tcp:127.0.0.1,1;Connect Timeout=1;TrustServerCertificate=true";
 
     private readonly Lazy<WebApplicationFactory<Program>> _factory;
+    private readonly string _keyPath = Path.Combine(Path.GetTempPath(), $"ec-order-test-{Guid.NewGuid():N}.pem");
 
-    public OrderApiFixture() => _factory = new(() => CreateFactory(), LazyThreadSafetyMode.ExecutionAndPublication);
+    public OrderApiFixture()
+    {
+        _factory = new(() => CreateFactory(), LazyThreadSafetyMode.ExecutionAndPublication);
+        using var rsa = RSA.Create(2048);
+        File.WriteAllText(_keyPath, rsa.ExportPkcs8PrivateKeyPem());
+    }
 
     public SqlServerTestDatabase Database { get; } = new();
 
     public TestTokenIssuer Tokens { get; } = new();
+
+    public StubServices Stubs { get; } = new();
 
     public CapturedLogs Logs { get; } = new();
 
@@ -46,15 +61,70 @@ public class OrderApiFixture : IAsyncLifetime
             builder.UseSetting("Order:Authentication:Issuer", TestTokenIssuer.Issuer);
             builder.UseSetting("ConnectionStrings:OrderDatabase", Database.ConnectionString.Length > 0 ? Database.ConnectionString : UnreachableDatabase);
             builder.UseSetting("Order:Database:ApplyMigrationsAtStartup", "false");
+            builder.UseSetting("Order:ServiceClient:TokenEndpoint", new Uri(StubServices.Identity, "connect/token").AbsoluteUri);
+            builder.UseSetting("Order:ServiceClient:PrivateKeyPath", _keyPath);
+            builder.UseSetting("Order:Cart:BaseAddress", StubServices.CartAddress.AbsoluteUri);
+            builder.UseSetting("Order:Cart:Timeout", "00:00:01");
+            builder.UseSetting("Order:Catalog:BaseAddress", StubServices.CatalogAddress.AbsoluteUri);
+            builder.UseSetting("Order:Catalog:Timeout", "00:00:01");
+            builder.UseSetting("Order:Inventory:BaseAddress", StubServices.InventoryAddress.AbsoluteUri);
+            builder.UseSetting("Order:Inventory:Timeout", "00:00:01");
+            builder.UseSetting("Order:Saga:Enabled", "false");
+            builder.UseSetting("Order:Checkout:InitialBackoff", "00:00:00.010");
+            builder.UseSetting("Order:Checkout:MaxBackoff", "00:00:00.050");
             configure?.Invoke(builder);
             builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton<ILogEventSink>(Logs);
+                services.ConfigureAll<HttpClientFactoryOptions>(options =>
+                    options.HttpMessageHandlerBuilderActions.Add(handler => handler.PrimaryHandler = new NonDisposingHandler(Stubs)));
                 services.Configure<JwtBearerOptions>(
                     JwtBearerDefaults.AuthenticationScheme,
                     options => options.BackchannelHttpHandler = Tokens.CreateBackChannel());
             });
         });
+
+    /// <summary>
+    /// One worker cycle of <paramref name="factory"/> (default: the fixture's host): claims every due saga and runs its
+    /// steps, as the hosted worker does. Returns how many sagas it claimed.
+    /// </summary>
+    public async Task<int> RunSagasAsync(WebApplicationFactory<Program>? factory = null, string owner = "test-worker")
+    {
+        var services = (factory ?? Factory).Services;
+        var claimed = await services.GetRequiredService<SagaClaimStore>().ClaimAsync(owner, 200, TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        foreach (var orderId in claimed)
+        {
+            await using var scope = services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<ICheckoutStepRunner>().RunAsync(orderId, owner, TestContext.Current.CancellationToken);
+        }
+
+        return claimed.Count;
+    }
+
+    /// <summary>
+    /// One worker step of one order's saga: claims it with the claim's own predicate (due, lease free or expired), then
+    /// runs it, as the worker does. Unlike <see cref="RunSagasAsync"/>, it touches no other test's saga. Returns whether
+    /// the saga was claimable.
+    /// </summary>
+    public async Task<bool> RunSagaAsync(Guid orderId, WebApplicationFactory<Program>? factory = null, string owner = "test-worker")
+    {
+        var claimed = await Database.ScalarAsync<int>(
+            $"UPDATE CheckoutSagas SET LeaseOwner = '{owner}', LeaseExpiresAt = DATEADD(SECOND, 30, SYSUTCDATETIME()) "
+            + $"WHERE OrderId = '{orderId}' AND DueAt IS NOT NULL AND DueAt <= TODATETIMEOFFSET(SYSUTCDATETIME(), 0) "
+            + "AND (LeaseExpiresAt IS NULL OR LeaseExpiresAt < TODATETIMEOFFSET(SYSUTCDATETIME(), 0)); SELECT @@ROWCOUNT;");
+        if (claimed == 0)
+        {
+            return false;
+        }
+
+        await using var scope = (factory ?? Factory).Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ICheckoutStepRunner>().RunAsync(orderId, owner, TestContext.Current.CancellationToken);
+        return true;
+    }
+
+    /// <summary>Makes an order's saga due now, as if its backoff or deadline had passed.</summary>
+    public Task MakeDueAsync(Guid orderId) =>
+        Database.ExecuteAsync($"UPDATE CheckoutSagas SET NextAttemptAt = CASE WHEN NextAttemptAt IS NULL THEN NULL ELSE DATEADD(SECOND, -1, SYSUTCDATETIME()) END, DueAt = DATEADD(SECOND, -1, SYSUTCDATETIME()), LeaseOwner = NULL, LeaseExpiresAt = NULL WHERE OrderId = '{orderId}'");
 
     public HttpClient CreateClient(string? accessToken = null) => CreateClient(Factory, accessToken);
 
@@ -76,12 +146,12 @@ public class OrderApiFixture : IAsyncLifetime
     public static string NewCustomer() => $"customer-{Guid.NewGuid():N}";
 
     /// <summary>Sends a request as <paramref name="subject"/> (a customer) with an optional body and headers.</summary>
-    public Task<HttpResponseMessage> SendAsync(string? subject, HttpMethod method, string path, object? body = null, IReadOnlyDictionary<string, string>? headers = null) =>
-        SendWithTokenAsync(subject is null ? null : CustomerToken(subject), method, path, body, headers);
+    public Task<HttpResponseMessage> SendAsync(string? subject, HttpMethod method, string path, object? body = null, IReadOnlyDictionary<string, string>? headers = null, WebApplicationFactory<Program>? factory = null) =>
+        SendWithTokenAsync(subject is null ? null : CustomerToken(subject), method, path, body, headers, factory);
 
-    public async Task<HttpResponseMessage> SendWithTokenAsync(string? token, HttpMethod method, string path, object? body = null, IReadOnlyDictionary<string, string>? headers = null)
+    public async Task<HttpResponseMessage> SendWithTokenAsync(string? token, HttpMethod method, string path, object? body = null, IReadOnlyDictionary<string, string>? headers = null, WebApplicationFactory<Program>? factory = null)
     {
-        using var client = CreateClient(token);
+        using var client = CreateClient(factory ?? Factory, token);
         using var request = new HttpRequestMessage(method, path) { Content = body is null ? null : body as HttpContent ?? JsonContent.Create(body) };
         foreach (var (name, value) in headers ?? new Dictionary<string, string>())
         {
@@ -91,10 +161,24 @@ public class OrderApiFixture : IAsyncLifetime
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
+    /// <summary><c>POST /api/v1/orders</c> as <paramref name="subject"/>.</summary>
+    public Task<HttpResponseMessage> CheckoutAsync(string subject, int cartVersion, string? key = null, WebApplicationFactory<Program>? factory = null, IReadOnlyDictionary<string, string>? headers = null)
+    {
+        var all = new Dictionary<string, string>(headers ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase) { ["Idempotency-Key"] = key ?? Guid.NewGuid().ToString("D") };
+        return SendAsync(subject, HttpMethod.Post, "/api/v1/orders", new { cartVersion }, all, factory);
+    }
+
+    public async Task<JsonElement> GetOrderAsync(string subject, Guid orderId)
+    {
+        using var response = await SendAsync(subject, HttpMethod.Get, $"/api/v1/orders/{orderId}");
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        return await ReadAsync(response);
+    }
+
     public static async Task<JsonElement> ReadAsync(HttpResponseMessage response)
     {
         ArgumentNullException.ThrowIfNull(response);
-        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken), cancellationToken: TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken));
         return document.RootElement.Clone();
     }
 
@@ -120,6 +204,16 @@ public class OrderApiFixture : IAsyncLifetime
 
         await Database.DisposeAsync();
         Tokens.Dispose();
+        Stubs.Dispose();
+        File.Delete(_keyPath);
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Lets the HTTP client factory rotate handlers without disposing the shared stub.</summary>
+    private sealed class NonDisposingHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        protected override void Dispose(bool disposing)
+        {
+        }
     }
 }

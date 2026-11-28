@@ -1,6 +1,7 @@
 using EnterpriseCommerce.Order.Api.Diagnostics;
 using EnterpriseCommerce.Order.Api.ExceptionHandling;
 using EnterpriseCommerce.Order.Api.Hosting;
+using EnterpriseCommerce.Order.Api.Orders;
 using EnterpriseCommerce.Order.Api.Security;
 using EnterpriseCommerce.Order.Application;
 using EnterpriseCommerce.Order.Infrastructure;
@@ -75,6 +76,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapOrderHealthChecks();
+app.MapOrderEndpoints();
 
 await app.RunAsync();
 
