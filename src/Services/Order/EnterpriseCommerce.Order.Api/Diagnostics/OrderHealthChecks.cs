@@ -1,5 +1,6 @@
 using EnterpriseCommerce.BuildingBlocks.Messaging;
 using EnterpriseCommerce.Order.Infrastructure;
+using EnterpriseCommerce.Order.Infrastructure.Checkout;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -17,6 +18,8 @@ namespace EnterpriseCommerce.Order.Api.Diagnostics;
 /// outages itself (ADR-031 section 7, ADR-033 section 6).</item>
 /// <item><c>/health/outbox</c>: the integration event relay (ADR-023 section 6). Never part of readiness: a Kafka outage
 /// never takes the API out of rotation.</item>
+/// <item><c>/health/checkout</c>: the saga backlog (ADR-031 section 6): stuck sagas, steps in progress for too long, a
+/// failing or silent worker. Never part of readiness.</item>
 /// </list>
 /// </remarks>
 internal static class OrderHealthChecks
@@ -26,7 +29,8 @@ internal static class OrderHealthChecks
         services.AddHealthChecks()
             .AddCheck<OrderDatabaseHealthCheck>(
                 "order-database", failureStatus: HealthStatus.Unhealthy, tags: [OrderInfrastructureHealth.ReadyTag], timeout: OrderInfrastructureHealth.CheckTimeout)
-            .AddCheck<OutboxHealthCheck>("outbox", failureStatus: HealthStatus.Degraded, tags: [OrderInfrastructureHealth.OutboxTag], timeout: OrderInfrastructureHealth.CheckTimeout);
+            .AddCheck<OutboxHealthCheck>("outbox", failureStatus: HealthStatus.Degraded, tags: [OrderInfrastructureHealth.OutboxTag], timeout: OrderInfrastructureHealth.CheckTimeout)
+            .AddCheck<CheckoutHealthCheck>("checkout", failureStatus: HealthStatus.Degraded, tags: [OrderInfrastructureHealth.CheckoutTag], timeout: OrderInfrastructureHealth.CheckTimeout);
         return services;
     }
 
@@ -37,6 +41,7 @@ internal static class OrderHealthChecks
         endpoints.MapHealthChecks("/health/live", liveness).AllowAnonymous();
         endpoints.MapHealthChecks("/health/ready", Tagged(OrderInfrastructureHealth.ReadyTag)).AllowAnonymous();
         endpoints.MapHealthChecks("/health/outbox", Tagged(OrderInfrastructureHealth.OutboxTag)).AllowAnonymous();
+        endpoints.MapHealthChecks("/health/checkout", Tagged(OrderInfrastructureHealth.CheckoutTag)).AllowAnonymous();
         return endpoints;
     }
 

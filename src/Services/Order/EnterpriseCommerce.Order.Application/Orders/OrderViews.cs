@@ -75,10 +75,16 @@ public sealed record OrderSummaryView(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
+/// <summary>The order an idempotency key created, with the fingerprint of the request that created it.</summary>
+public sealed record IdempotentCheckout(OrderView Order, byte[] RequestFingerprint);
+
 /// <summary>The customer's reads. Every read is scoped by the customer subject: another customer's order is never found.</summary>
 public interface IOrderQueries
 {
     Task<OrderView?> GetAsync(string customerSubject, Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>The customer's order created with the key, or <c>null</c> (ADR-031 section 3, step 1).</summary>
+    Task<IdempotentCheckout?> FindByIdempotencyKeyAsync(string customerSubject, string idempotencyKey, CancellationToken cancellationToken);
 
     Task<Page<OrderSummaryView>> ListAsync(string customerSubject, PageRequest page, CancellationToken cancellationToken);
 }

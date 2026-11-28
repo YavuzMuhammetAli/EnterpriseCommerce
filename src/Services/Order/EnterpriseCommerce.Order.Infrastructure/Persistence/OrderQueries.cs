@@ -21,6 +21,17 @@ internal sealed class OrderQueries(OrderDbContext context) : IOrderQueries
             return order is null ? null : OrderView.Of(order);
         });
 
+    public Task<IdempotentCheckout?> FindByIdempotencyKeyAsync(string customerSubject, string idempotencyKey, CancellationToken cancellationToken) =>
+        SqlServerErrors.GuardAsync("read checkout", async () =>
+        {
+            var order = await context.Orders.AsNoTracking()
+                .Include(o => o.Lines)
+                .Include(o => o.History)
+                .AsSplitQuery()
+                .SingleOrDefaultAsync(o => o.CustomerSubject == customerSubject && o.IdempotencyKey == idempotencyKey, cancellationToken);
+            return order is null ? null : new IdempotentCheckout(OrderView.Of(order), order.RequestFingerprint);
+        });
+
     public Task<Page<OrderSummaryView>> ListAsync(string customerSubject, PageRequest page, CancellationToken cancellationToken) =>
         SqlServerErrors.GuardAsync("list orders", async () =>
         {
