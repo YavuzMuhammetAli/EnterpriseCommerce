@@ -1,6 +1,12 @@
+using EnterpriseCommerce.BuildingBlocks.Messaging;
+using EnterpriseCommerce.Order.Application.Common;
+using EnterpriseCommerce.Order.Application.Orders;
 using EnterpriseCommerce.Order.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace EnterpriseCommerce.Order.IntegrationTests.Infrastructure;
 
@@ -25,6 +31,7 @@ public sealed class SqlServerTestDatabase : IAsyncLifetime
 
     private readonly string? _serverConnectionString = Environment.GetEnvironmentVariable(ServerVariable);
     private readonly string _databaseName = $"ec_order_test_{Guid.NewGuid():N}";
+    private ServiceProvider? _services;
 
     public string ConnectionString { get; private set; } = string.Empty;
 
@@ -41,6 +48,15 @@ public sealed class SqlServerTestDatabase : IAsyncLifetime
 
     internal OrderDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<OrderDbContext>().UseSqlServer(ConnectionString).Options);
+
+    /// <summary>The real write gate on this database, without a web host.</summary>
+    internal IOrderWriteGate Gate() => Services().GetRequiredService<IOrderWriteGate>();
+
+    internal IOrderQueries Queries(out IServiceScope scope)
+    {
+        scope = Services().CreateScope();
+        return scope.ServiceProvider.GetRequiredService<IOrderQueries>();
+    }
 
     /// <summary>Runs a SQL statement against the test database (test-only setup or a direct check of a constraint).</summary>
     public async Task ExecuteAsync(string sql)
@@ -82,6 +98,11 @@ public sealed class SqlServerTestDatabase : IAsyncLifetime
             return;
         }
 
+        if (_services is not null)
+        {
+            await _services.DisposeAsync();
+        }
+
         SqlConnection.ClearAllPools();
         var master = new SqlConnectionStringBuilder(_serverConnectionString) { InitialCatalog = "master" }.ConnectionString;
 
@@ -101,6 +122,22 @@ public sealed class SqlServerTestDatabase : IAsyncLifetime
             """;
         command.Parameters.AddWithValue("@databaseName", _databaseName);
         await command.ExecuteNonQueryAsync();
+    }
+
+    private ServiceProvider Services()
+    {
+        if (_services is null)
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(NullLogger<>));
+            services.AddSingleton(Options.Create(new OutboxOptions { Topic = "order.events" }));
+            services.AddDbContext<OrderDbContext>(options => options.UseSqlServer(ConnectionString));
+            services.AddSingleton<IOrderWriteGate, OrderWriteGate>();
+            services.AddScoped<IOrderQueries, OrderQueries>();
+            _services = services.BuildServiceProvider();
+        }
+
+        return _services;
     }
 }
 

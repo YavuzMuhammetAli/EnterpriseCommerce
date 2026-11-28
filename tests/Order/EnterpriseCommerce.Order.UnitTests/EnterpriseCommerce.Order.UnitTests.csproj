@@ -5,6 +5,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Validates the produced integration events against docs/events/schemas. -->
+    <PackageReference Include="Corvus.Json.Validator" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Api\EnterpriseCommerce.Order.Api.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Application\EnterpriseCommerce.Order.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Domain\EnterpriseCommerce.Order.Domain.csproj" />

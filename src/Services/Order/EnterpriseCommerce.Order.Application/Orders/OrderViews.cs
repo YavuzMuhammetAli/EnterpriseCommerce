@@ -1,0 +1,84 @@
+using EnterpriseCommerce.Order.Application.Common;
+using EnterpriseCommerce.Order.Domain.Orders;
+
+namespace EnterpriseCommerce.Order.Application.Orders;
+
+/// <summary>One line of an order, as a customer reads it.</summary>
+public sealed record OrderLineView(
+    Guid Id,
+    Guid ProductId,
+    Guid VariantId,
+    string Name,
+    string Sku,
+    IReadOnlyList<VariantOption> Options,
+    string? ImageUrl,
+    string? ImageAltText,
+    int Quantity,
+    decimal UnitPrice,
+    decimal LineTotal,
+    string Currency);
+
+/// <summary>One entry of the status history.</summary>
+public sealed record OrderHistoryView(OrderStatus Status, string? Reason, DateTimeOffset At);
+
+/// <summary>An order with its lines and history, as its customer reads it. Nothing internal (saga, reservation) is in it.</summary>
+public sealed record OrderView(
+    Guid Id,
+    string OrderNumber,
+    int Version,
+    OrderStatus Status,
+    CheckoutFailureReason? FailureReason,
+    OrderClosedReason? ClosedReason,
+    Guid MerchantTenantId,
+    string Currency,
+    IReadOnlyList<OrderLineView> Lines,
+    decimal Subtotal,
+    decimal Total,
+    DateTimeOffset? PaymentDueAt,
+    IReadOnlyList<OrderHistoryView> History,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt)
+{
+    public static OrderView Of(CustomerOrder order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return new OrderView(
+            order.Id,
+            order.OrderNumber,
+            order.Version,
+            order.Status,
+            order.FailureReason,
+            order.ClosedReason,
+            order.MerchantTenantId,
+            order.Currency,
+            [.. order.Lines.OrderBy(line => line.LineNumber).Select(line => new OrderLineView(
+                line.Id, line.ProductId, line.VariantId, line.Name, line.Sku, line.Options, line.ImageUrl, line.ImageAltText,
+                line.Quantity, line.UnitPrice, line.LineTotal, line.Currency))],
+            order.Subtotal,
+            order.Total,
+            order.PaymentDueAt,
+            [.. order.History.OrderBy(change => change.OrderVersion).Select(change => new OrderHistoryView(change.Status, change.Reason, change.At))],
+            order.CreatedAt,
+            order.UpdatedAt);
+    }
+}
+
+/// <summary>An order in the customer's list.</summary>
+public sealed record OrderSummaryView(
+    Guid Id,
+    string OrderNumber,
+    OrderStatus Status,
+    Guid MerchantTenantId,
+    decimal Total,
+    string Currency,
+    int LineCount,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+/// <summary>The customer's reads. Every read is scoped by the customer subject: another customer's order is never found.</summary>
+public interface IOrderQueries
+{
+    Task<OrderView?> GetAsync(string customerSubject, Guid orderId, CancellationToken cancellationToken);
+
+    Task<Page<OrderSummaryView>> ListAsync(string customerSubject, PageRequest page, CancellationToken cancellationToken);
+}

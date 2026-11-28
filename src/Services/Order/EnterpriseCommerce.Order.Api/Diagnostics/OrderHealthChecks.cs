@@ -1,3 +1,4 @@
+using EnterpriseCommerce.BuildingBlocks.Messaging;
 using EnterpriseCommerce.Order.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -14,6 +15,8 @@ namespace EnterpriseCommerce.Order.Api.Diagnostics;
 /// <item><c>/health/ready</c>: the database is reachable and its schema has every migration applied. Neither Kafka, Cart,
 /// Catalog nor Inventory is part of it: orders are read from SQL Server alone, and a checkout answers its dependencies'
 /// outages itself (ADR-031 section 7, ADR-033 section 6).</item>
+/// <item><c>/health/outbox</c>: the integration event relay (ADR-023 section 6). Never part of readiness: a Kafka outage
+/// never takes the API out of rotation.</item>
 /// </list>
 /// </remarks>
 internal static class OrderHealthChecks
@@ -22,7 +25,8 @@ internal static class OrderHealthChecks
     {
         services.AddHealthChecks()
             .AddCheck<OrderDatabaseHealthCheck>(
-                "order-database", failureStatus: HealthStatus.Unhealthy, tags: [OrderInfrastructureHealth.ReadyTag], timeout: OrderInfrastructureHealth.CheckTimeout);
+                "order-database", failureStatus: HealthStatus.Unhealthy, tags: [OrderInfrastructureHealth.ReadyTag], timeout: OrderInfrastructureHealth.CheckTimeout)
+            .AddCheck<OutboxHealthCheck>("outbox", failureStatus: HealthStatus.Degraded, tags: [OrderInfrastructureHealth.OutboxTag], timeout: OrderInfrastructureHealth.CheckTimeout);
         return services;
     }
 
@@ -32,6 +36,7 @@ internal static class OrderHealthChecks
         endpoints.MapHealthChecks("/health", liveness).AllowAnonymous();
         endpoints.MapHealthChecks("/health/live", liveness).AllowAnonymous();
         endpoints.MapHealthChecks("/health/ready", Tagged(OrderInfrastructureHealth.ReadyTag)).AllowAnonymous();
+        endpoints.MapHealthChecks("/health/outbox", Tagged(OrderInfrastructureHealth.OutboxTag)).AllowAnonymous();
         return endpoints;
     }
 

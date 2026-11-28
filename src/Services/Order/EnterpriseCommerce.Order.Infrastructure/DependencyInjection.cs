@@ -1,3 +1,7 @@
+using EnterpriseCommerce.BuildingBlocks.Messaging;
+using EnterpriseCommerce.Order.Application.Common;
+using EnterpriseCommerce.Order.Application.Orders;
+using EnterpriseCommerce.Order.Infrastructure.Messaging;
 using EnterpriseCommerce.Order.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -8,7 +12,8 @@ using Microsoft.Extensions.Options;
 namespace EnterpriseCommerce.Order.Infrastructure;
 
 /// <summary>
-/// Registers the Infrastructure-layer implementations: the service's own SQL Server persistence (ADR-031).
+/// Registers the Infrastructure-layer implementations: the service's own SQL Server persistence and the transactional
+/// outbox with its relay (ADR-031, ADR-033).
 /// </summary>
 public static class DependencyInjection
 {
@@ -30,7 +35,16 @@ public static class DependencyInjection
             options.UseSqlServer(provider.GetRequiredService<IOptions<OrderDatabaseOptions>>().Value.ConnectionString));
 
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IOrderWriteGate, OrderWriteGate>();
+        services.AddScoped<IOrderQueries, OrderQueries>();
         services.AddScoped<OrderDatabaseHealthCheck>();
+
+        // The outbox settings, the topic of every new row, and the relay that publishes committed rows to Kafka
+        // (ADR-023 sections 5 and 6, ADR-033 section 3), from the shared block.
+        services.AddSqlServerOutboxRelay<OrderDbContext>(
+            configuration,
+            OrderOutbox.Profile,
+            provider => provider.GetRequiredService<IOptions<OrderDatabaseOptions>>().Value.ConnectionString);
         return services;
     }
 }

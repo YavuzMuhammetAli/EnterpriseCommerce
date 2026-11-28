@@ -30,12 +30,14 @@ public sealed class MessagingBoundaryTests
 
     /// <summary>
     /// The publishing services' Infrastructure projects, whose designs introduce Kafka publication (ADR-023 for Tenant &amp;
-    /// Merchant, ADR-028 for Inventory). Only they hold an integration-event mapper.
+    /// Merchant, ADR-028 for Inventory, ADR-033 for Order, which is also the first consumer). Only they hold an
+    /// integration-event mapper or a consumer's handler.
     /// </summary>
     private static readonly HashSet<string> PublisherProjects = new(StringComparer.Ordinal)
     {
         "EnterpriseCommerce.TenantMerchant.Infrastructure",
         "EnterpriseCommerce.Inventory.Infrastructure",
+        "EnterpriseCommerce.Order.Infrastructure",
     };
 
     /// <summary>

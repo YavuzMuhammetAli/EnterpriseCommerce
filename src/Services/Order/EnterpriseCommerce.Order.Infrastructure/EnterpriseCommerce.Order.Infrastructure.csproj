@@ -26,6 +26,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The transactional outbox and relay, and the inbox consumer (ADR-023, ADR-028, ADR-033). -->
+    <ProjectReference Include="..\..\..\BuildingBlocks\EnterpriseCommerce.BuildingBlocks.Messaging\EnterpriseCommerce.BuildingBlocks.Messaging.csproj" />
     <ProjectReference Include="..\EnterpriseCommerce.Order.Application\EnterpriseCommerce.Order.Application.csproj" />
     <ProjectReference Include="..\EnterpriseCommerce.Order.Domain\EnterpriseCommerce.Order.Domain.csproj" />
   </ItemGroup>
