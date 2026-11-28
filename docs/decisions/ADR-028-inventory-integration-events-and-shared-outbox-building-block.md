@@ -1,6 +1,6 @@
 # ADR-028: Inventory Integration Events and the Shared Outbox Building Block
 
-- **Status:** Accepted
+- **Status:** Accepted. Section 4 amended by [ADR-033](ADR-033-order-integration-events-and-the-inbox-consumer.md) (2026-11-28, Phase 7): the block also holds the inbox consumer code.
 - **Date:** 2026-11-24
 - **Phase:** 5 (Inventory)
 - **Related:**

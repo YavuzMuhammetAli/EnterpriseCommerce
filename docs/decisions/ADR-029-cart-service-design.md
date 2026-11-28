@@ -1,6 +1,6 @@
 # ADR-029: Cart Service Design
 
-- **Status:** Accepted
+- **Status:** Accepted. Section 10 (no internal endpoints) amended by [ADR-032](ADR-032-cart-checkout-hand-off-to-order.md) (2026-11-28, Phase 7): two internal endpoints for Order's checkout hand-off.
 - **Date:** 2026-11-24
 - **Phase:** 6 (Cart)
 - **Related:**

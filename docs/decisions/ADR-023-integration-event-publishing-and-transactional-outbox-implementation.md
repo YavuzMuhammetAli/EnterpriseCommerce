@@ -12,7 +12,7 @@
 
   It also resolves the PROJECT_DECISIONS section 13 rows "Kafka client library" and "Outbox implementation details".
 - **Amends:** nothing in the decision text of ADR-005 or ADR-012. Their status lines point here.
-- **Amended by:** [ADR-028](ADR-028-inventory-integration-events-and-shared-outbox-building-block.md) (2026-11-24, Phase 5). For the Inventory producer only, the section 2 ordering guarantee is per aggregate in commit order, not per tenant. ADR-028 also applies section 8: the outbox code now lives in `EnterpriseCommerce.BuildingBlocks.Messaging`.
+- **Amended by:** [ADR-028](ADR-028-inventory-integration-events-and-shared-outbox-building-block.md) (2026-11-24, Phase 5). For the Inventory producer only, the section 2 ordering guarantee is per aggregate in commit order, not per tenant. ADR-028 also applies section 8: the outbox code now lives in `EnterpriseCommerce.BuildingBlocks.Messaging`. [ADR-033](ADR-033-order-integration-events-and-the-inbox-consumer.md) (2026-11-28, Phase 7) applies the same per-aggregate guarantee to the Order producer, implements section 7 with the first consumer (Order), and records the owner's reading of section 7's two dead-letter sentences.
 - **Related:**
   - [ADR-003](ADR-003-database-per-service.md) (database per service)
   - [ADR-009](ADR-009-selective-cqrs.md) (no mediator without a decision)

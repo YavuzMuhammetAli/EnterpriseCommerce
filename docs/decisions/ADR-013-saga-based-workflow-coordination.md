@@ -1,6 +1,6 @@
 # ADR-013: Saga-Based Workflow Coordination
 
-- **Status:** Accepted (architectural direction; detailed design deferred)
+- **Status:** Accepted (architectural direction). Rule 3 amended, and the rule 9 items for checkout designed, by [ADR-031](ADR-031-order-service-and-checkout-saga.md) (2026-11-28, Phase 7).
 - **Date:** 2026-11-17
 
 ## Context

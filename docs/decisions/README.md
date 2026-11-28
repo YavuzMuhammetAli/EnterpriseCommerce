@@ -18,7 +18,7 @@ The consolidated, current view of all decisions is [PROJECT_DECISIONS.md](../arc
 | [ADR-010](ADR-010-no-mandatory-event-sourcing.md) | No Mandatory Event Sourcing | Accepted | |
 | [ADR-011](ADR-011-per-service-data-store-assignment.md) | Per-Service Data Store Assignment | Accepted | |
 | [ADR-012](ADR-012-transactional-outbox-and-asynchronous-commands.md) | Transactional Outbox and Asynchronous Commands | Accepted (direction; deferred items resolved) | ADR-023 (implementation design) |
-| [ADR-013](ADR-013-saga-based-workflow-coordination.md) | Saga-Based Workflow Coordination | Accepted (direction; detailed design deferred) | |
+| [ADR-013](ADR-013-saga-based-workflow-coordination.md) | Saga-Based Workflow Coordination | Accepted (direction; rule 3 amended, checkout design done) | ADR-031 (rule 3 states, checkout saga design) |
 | [ADR-014](ADR-014-logical-tenant-isolation.md) | Logical Tenant Isolation | Accepted (open naming item resolved) | ADR-020 (naming) |
 | [ADR-015](ADR-015-identity-provider-aspnet-core-identity-and-openiddict.md) | Identity Provider: ASP.NET Core Identity with OpenIddict | Accepted (amended) | ADR-017, ADR-019 (R7 retirement period) |
 | [ADR-016](ADR-016-browser-client-architecture-backend-for-frontend.md) | Browser Client Architecture: Backend-for-Frontend | Accepted | |
@@ -28,13 +28,16 @@ The consolidated, current view of all decisions is [PROJECT_DECISIONS.md](../arc
 | [ADR-020](ADR-020-tenant-merchant-naming-and-tenant-merchant-cardinality.md) | Tenant & Merchant Naming and Tenant-Merchant Cardinality | Accepted | |
 | [ADR-021](ADR-021-merchant-invitations-and-membership-administration.md) | Merchant Invitations and Membership Administration | Accepted (amended) | ADR-022 (section 4 owner rule) |
 | [ADR-022](ADR-022-self-service-tenant-onboarding.md) | Self-Service Tenant Onboarding | Accepted | |
-| [ADR-023](ADR-023-integration-event-publishing-and-transactional-outbox-implementation.md) | Integration Event Publishing and the Transactional Outbox Implementation | Accepted (amended for Inventory; section 8 applied) | ADR-028 (section 2 ordering for Inventory; the shared building block) |
+| [ADR-023](ADR-023-integration-event-publishing-and-transactional-outbox-implementation.md) | Integration Event Publishing and the Transactional Outbox Implementation | Accepted (amended for Inventory and Order; sections 7 and 8 applied) | ADR-028 (section 2 ordering for Inventory; the shared building block); ADR-033 (section 2 ordering for Order; the first consumer; the dead-letter reading) |
 | [ADR-024](ADR-024-catalog-service-design.md) | Catalog Service Design | Accepted | |
 | [ADR-025](ADR-025-merchant-authorization-through-tenant-merchant-membership-verification.md) | Merchant Authorization through Tenant & Merchant Membership Verification | Accepted | |
 | [ADR-026](ADR-026-inventory-service-design.md) | Inventory Service Design | Accepted | |
 | [ADR-027](ADR-027-catalog-variant-verification-for-other-services.md) | Catalog Variant Verification for Other Services | Accepted | |
-| [ADR-028](ADR-028-inventory-integration-events-and-shared-outbox-building-block.md) | Inventory Integration Events and the Shared Outbox Building Block | Accepted | |
-| [ADR-029](ADR-029-cart-service-design.md) | Cart Service Design | Accepted | |
+| [ADR-028](ADR-028-inventory-integration-events-and-shared-outbox-building-block.md) | Inventory Integration Events and the Shared Outbox Building Block | Accepted (section 4 amended) | ADR-033 (the block also holds the inbox consumer) |
+| [ADR-029](ADR-029-cart-service-design.md) | Cart Service Design | Accepted (section 10 amended) | ADR-032 (internal checkout hand-off) |
 | [ADR-030](ADR-030-cart-redis-cache-consistency.md) | Cart's Redis Cache and Its Consistency | Accepted | |
+| [ADR-031](ADR-031-order-service-and-checkout-saga.md) | Order Service and the Checkout Saga | Accepted | |
+| [ADR-032](ADR-032-cart-checkout-hand-off-to-order.md) | Cart Checkout Hand-off to Order | Accepted | |
+| [ADR-033](ADR-033-order-integration-events-and-the-inbox-consumer.md) | Order Integration Events and the Inbox Consumer | Accepted | |
 
 New ADRs use the next number and the same four sections: Context, Decision, Consequences and Alternatives considered.

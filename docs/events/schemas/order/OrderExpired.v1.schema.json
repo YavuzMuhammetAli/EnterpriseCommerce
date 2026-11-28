@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.enterprisecommerce.local/events/order/OrderExpired.v1.schema.json",
+  "title": "OrderExpired, version 1 (payload)",
+  "description": "The payload of OrderExpired v1 (producer order, topic order.events, key = the merchant's tenant ID). It is the 'payload' property of an envelope that validates against envelope.v1.schema.json, whose aggregateId is the order and whose tenantId is the selling merchant. The order's payment window ended, or its reservation expired, before a payment result (ADR-031 section 6): payment must no longer be collected, and its stock is no longer held. Emitted once per order; the order is terminal. OrderCancelled and OrderExpired share this payload shape. The order is guaranteed per order in commit order (ADR-033 section 2). It names no customer, cart, line content, reservation or idempotency key. Contract: docs/events/ORDER_EVENTS.md. Additional properties are allowed so that optional properties added later in v1 never invalidate messages for existing consumers.",
+  "type": "object",
+  "required": [
+    "orderNumber",
+    "status",
+    "reason",
+    "orderVersion"
+  ],
+  "properties": {
+    "orderNumber": {
+      "description": "The order's unique, human-readable number: EC- and 10 digits.",
+      "type": "string",
+      "pattern": "^EC-[0-9]{10}$"
+    },
+    "status": {
+      "description": "The order status after the fact (Expired for this event). Open set: consumers must handle unknown values (see the contract). Known values: Pending, AwaitingPayment, CheckoutFailed, Cancelled, Expired, Confirmed.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[A-Z][A-Za-z0-9]{0,31}$"
+    },
+    "reason": {
+      "description": "Why the order closed. Open set: consumers must handle unknown values. Known values: PaymentWindowElapsed, ReservationExpired.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[A-Z][A-Za-z0-9]{0,31}$"
+    },
+    "orderVersion": {
+      "description": "The order's version after the fact. It increases with every transition, so a consumer can order one order's facts.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "additionalProperties": true
+}

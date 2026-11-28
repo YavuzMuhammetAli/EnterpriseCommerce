@@ -199,7 +199,7 @@ Governing ADR: [ADR-014](../decisions/ADR-014-logical-tenant-isolation.md).
 
 ## 8. Checkout and order processing
 
-Governing ADR: [ADR-013](../decisions/ADR-013-saga-based-workflow-coordination.md).
+Governing ADRs: [ADR-013](../decisions/ADR-013-saga-based-workflow-coordination.md) (direction) and [ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md) (the Order service and the checkout saga, Phase 7), with [ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md) (the cart hand-off).
 
 **The MVP supports single-merchant checkout.** Multi-merchant checkout and merchant-specific fulfillment groups are advanced scope.
 
@@ -217,7 +217,15 @@ Planned checkout flow:
 
 Rules:
 
-- There are four distinct states: **pending (draft)**, **confirmed**, **checkout failed** and **cancelled**.
+- **States (amended by ADR-031 section 2).** ADR-013 named four: pending (draft), confirmed, checkout failed and cancelled. The public order statuses are now `Pending` (ADR-013's pending), `AwaitingPayment` (stock reserved, waiting for a payment result until the reservation's expiry), `CheckoutFailed`, `Cancelled`, `Expired` (the payment window or the reservation ended first) and `Confirmed` (reserved for Payment, Phase 8). Terminal states never reopen.
+- **Phase 7 implements steps 1 to 6** (ADR-031):
+  - the cart snapshot at the reviewed version, through Cart's internal hand-off
+  - Catalog revalidation, with a `409 price-changed` instead of a silent new price
+  - immutable line snapshots with exact `decimal(19,2)` totals
+  - one all-or-nothing Inventory reservation per order, with a deterministic key
+  - a durable saga in SQL Server with a lease-based worker
+
+  **Step 7 (payment) and step 8 (confirmation) wait for Payment (Phase 8).**
 - **`OrderConfirmed` is never published before checkout has completed successfully.**
 - Checkout compensation and cancellation of an already confirmed order are **separate workflows**.
 - Reservation expiration uses an explicit expiration mechanism and a corresponding event. The detailed design comes in a later phase.
@@ -256,6 +264,11 @@ Governing ADRs: [ADR-005](../decisions/ADR-005-kafka-for-asynchronous-communicat
   - Unknown open-set values fail closed. Dead-letter topics are only for schema-invalid messages.
 - **First event:** `TenantCreated` v1 on `tenant-merchant.events` ([TENANT_MERCHANT_EVENTS.md](../events/TENANT_MERCHANT_EVENTS.md)). Membership events are deferred to the slice of their first consumer.
 - **Catalog publishes no events yet** ([ADR-024](../decisions/ADR-024-catalog-service-design.md) section 13): the standalone MongoDB has no multi-document transactions for a transactional outbox, and no consumer exists. A replica set, a MongoDB outbox design under ADR-023 and the first consumer come first.
+- **Order publishes on `order.events`** ([ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md)): `OrderAwaitingPayment`, `OrderCancelled` and `OrderExpired`, all v1, ordered per order. Contract: [ORDER_EVENTS.md](../events/ORDER_EVENTS.md).
+- **The first consumer is Order** (`order.inventory-reservations`, `ReservationExpired` v1), through the inbox consumer of `EnterpriseCommerce.BuildingBlocks.Messaging` (ADR-033, which amends ADR-028 section 4). The dead-letter scope, by owner decision:
+  - schema failures are dead-lettered at once
+  - deterministic processing failures after 5 attempts
+  - transient failures never
 - **Inventory publishes on `inventory.events`** ([ADR-028](../decisions/ADR-028-inventory-integration-events-and-shared-outbox-building-block.md)): `StockLevelChanged`, `ReservationCreated`, `ReservationCommitted`, `ReservationReleased` and `ReservationExpired`, all v1.
   - For Inventory, the order is guaranteed **per aggregate** in commit order, with an aggregate version in every payload, not across a tenant's aggregates (this amends ADR-023 section 2 for Inventory only).
   - The outbox code is shared through `EnterpriseCommerce.BuildingBlocks.Messaging`, referenced by `*.Infrastructure` only (ADR-023 section 8 applied). Contract: [INVENTORY_EVENTS.md](../events/INVENTORY_EVENTS.md).
@@ -354,9 +367,10 @@ These are **open**. They must not be decided silently. Each one is decided throu
 | SQL Server 2022 versus SQL Server 2025 | Before the first production-like deployment |
 | Detailed observability implementation | Observability phase |
 | Detailed Kubernetes deployment architecture | Deployment phase (advanced scope) |
-| Saga state machine, timeouts and retry policies (the reservation expiration mechanism itself is resolved by [ADR-026](../decisions/ADR-026-inventory-service-design.md) section 7) | Checkout design phase |
 
 **Resolved since the Phase 1 audit:**
+
+- The checkout saga's state machine, timeouts and retry policies, the order statuses, the cart hand-off, and Order's events with the first inbox consumer ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md), [ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md), [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md)), Phase 7.
 
 - Identity protocol and provider: OAuth 2.0 / OpenID Connect with ASP.NET Core Identity and OpenIddict ([ADR-015](../decisions/ADR-015-identity-provider-aspnet-core-identity-and-openiddict.md), Phase 2.1).
 - Browser client architecture: a backend-for-frontend for every front end ([ADR-016](../decisions/ADR-016-browser-client-architecture-backend-for-frontend.md), Phase 2.2).

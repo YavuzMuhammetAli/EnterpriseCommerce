@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.enterprisecommerce.local/events/order/OrderAwaitingPayment.v1.schema.json",
+  "title": "OrderAwaitingPayment, version 1 (payload)",
+  "description": "The payload of OrderAwaitingPayment v1 (producer order, topic order.events, key = the merchant's tenant ID). It is the 'payload' property of an envelope that validates against envelope.v1.schema.json, whose aggregateId is the order and whose tenantId is the selling merchant. Every line of the order has its stock reserved until paymentDueAtUtc, and the order waits for a payment result (ADR-031 section 2). Emitted once per order. The order is guaranteed per order in commit order (ADR-033 section 2). It names no customer, cart, line content, reservation or idempotency key. Contract: docs/events/ORDER_EVENTS.md. Additional properties are allowed so that optional properties added later in v1 never invalidate messages for existing consumers.",
+  "type": "object",
+  "required": [
+    "orderNumber",
+    "status",
+    "total",
+    "lineCount",
+    "paymentDueAtUtc",
+    "orderVersion"
+  ],
+  "properties": {
+    "orderNumber": {
+      "description": "The order's unique, human-readable number: EC- and 10 digits.",
+      "type": "string",
+      "pattern": "^EC-[0-9]{10}$"
+    },
+    "status": {
+      "description": "The order status after the fact (AwaitingPayment for this event). Open set: consumers must handle unknown values (see the contract). Known values: Pending, AwaitingPayment, CheckoutFailed, Cancelled, Expired, Confirmed.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[A-Z][A-Za-z0-9]{0,31}$"
+    },
+    "total": {
+      "description": "The amount to pay: the sum of the line totals, exact to 2 decimals (no tax, shipping or discount exists).",
+      "type": "object",
+      "required": [
+        "amount",
+        "currency"
+      ],
+      "properties": {
+        "amount": {
+          "description": "A decimal amount greater than 0 with at most 2 decimals.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "multipleOf": 0.01
+        },
+        "currency": {
+          "description": "The ISO 4217 code of the order's single currency (EUR, USD, GBP or TRY today).",
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      },
+      "additionalProperties": true
+    },
+    "lineCount": {
+      "description": "The number of order lines, 1 to 50.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+    },
+    "paymentDueAtUtc": {
+      "description": "Until when the stock is reserved (the reservation's expiry in Inventory's database time): ISO-8601 UTC with Z. After it, the order expires.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "orderVersion": {
+      "description": "The order's version after the fact. It increases with every transition, so a consumer can order one order's facts.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "additionalProperties": true
+}

@@ -20,6 +20,7 @@ The accepted rules these conventions implement ([ADR-005](../decisions/ADR-005-k
 |---|---|---|---|
 | Tenant & Merchant | [TENANT_MERCHANT_EVENTS.md](TENANT_MERCHANT_EVENTS.md) | `tenant-merchant.events` | `TenantCreated` v1 (published since S4) |
 | Inventory | [INVENTORY_EVENTS.md](INVENTORY_EVENTS.md) | `inventory.events` | `StockLevelChanged`, `ReservationCreated`, `ReservationCommitted`, `ReservationReleased`, `ReservationExpired`, all v1 (published since Phase 5). Ordered per aggregate, not per tenant ([ADR-028](../decisions/ADR-028-inventory-integration-events-and-shared-outbox-building-block.md) section 3). |
+| Order | [ORDER_EVENTS.md](ORDER_EVENTS.md) | `order.events` | `OrderAwaitingPayment`, `OrderCancelled`, `OrderExpired`, all v1 (published since Phase 7). Ordered per order ([ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md) section 2). Order is also the first consumer: `order.inventory-reservations` reads `ReservationExpired`. |
 | Catalog | none yet | none (`catalog.events` when introduced) | **No events in Phase 4.** The standalone MongoDB has no multi-document transactions for a transactional outbox, and no consumer exists. Prerequisites: a replica set in Compose and CI, a MongoDB outbox design under ADR-023, and the first consumer ([ADR-024](../decisions/ADR-024-catalog-service-design.md) section 13). |
 
 Schemas and golden samples live in [schemas/](schemas/):

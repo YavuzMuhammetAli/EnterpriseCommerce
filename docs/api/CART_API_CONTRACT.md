@@ -18,6 +18,7 @@ This is the HTTP API of the Cart service. The cross-service conventions (problem
 | `DELETE /api/v1/cart/items/{itemId}` | Storefront customer | [6](#6-remove-an-item) |
 | `DELETE /api/v1/cart/items` | Storefront customer | [7](#7-clear-the-cart) |
 | `POST /api/v1/cart/refresh` | Storefront customer | [8](#8-refresh-prices-and-availability) |
+| `POST /internal/v1/cart/checkout-snapshots`, `POST /internal/v1/cart/checkout-completions` | Allow-listed service client (scope `svc.cart.checkout`): Order | [11](#11-internal-checkout-hand-off-for-order) |
 | `GET /health`, `/health/live`, `/health/ready`, `/health/cache`, `/health/cleanup` | Anonymous | [CART_OPERATIONS.md section 3](../operations/CART_OPERATIONS.md#3-health) |
 
 Rules for every endpoint:
@@ -37,7 +38,7 @@ Rules for every endpoint:
 
 ## 2. Authorization
 
-Every endpoint needs a **storefront user token**:
+Every customer endpoint needs a **storefront user token** (the internal hand-off of section 11 needs a service token):
 
 - audience `ec-storefront` (`Cart:Authentication:UserAudiences`)
 - `ec_ptype=user`
@@ -46,8 +47,8 @@ Every endpoint needs a **storefront user token**:
 
 What is refused:
 
-- **`401`:** no token, another audience (for example a merchant-portal `ec-merchant` token or a service token), another issuer, an unknown signing key, an expired token, or a token that is not `at+jwt`.
-- **`403`:** a token of an allowed audience that is not a user token.
+- **`401`:** no token, another audience (for example a merchant-portal `ec-merchant` token), another issuer, an unknown signing key, an expired token, or a token that is not `at+jwt`.
+- **`403`:** a token of an allowed audience that is not a user token. Since Phase 7 this includes a service token of the audience `cart-api` (ADR-032 section 4); before, such a token answered `401`.
 - **Ignored:** tenant, role or customer claims a token might carry. The Gateway does not authorize; Cart does, on every request.
 
 ## 3. Read the cart
@@ -226,4 +227,59 @@ Every problem has `type`, `title`, `status`, `instance` (`"<METHOD> <path>"`), `
 - **Stock availability and reservations:** Order reserves at checkout (ADR-029 section 7).
 - **Checkout, orders and payments:** later phases.
 - **`Idempotency-Key`:** `If-Match` covers retries (ADR-029 section 8).
-- **An internal cart read for Order:** decided in the checkout phase.
+- **An internal cart read for Order:** decided in Phase 7 ([ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md)), see section 11.
+
+## 11. Internal checkout hand-off for Order
+
+Added in Phase 7 ([ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md)). These endpoints let Order turn a customer's cart into an order (ADR-031). The Gateway never routes `/internal/**`.
+
+**Callers:**
+
+- a service token (`ec_ptype=service`, `sub == client_id`, a `svc-` client)
+- the audience `cart-api`; another audience answers `401`
+- the scope `svc.cart.checkout`
+- a client in `Cart:Checkout:AllowedClientIds`, which is empty by default and accepts only `svc-` entries
+
+Any other caller, a storefront user among them, answers `403`.
+
+- **The customer is named in the body** (`customerSubject`, the subject of the customer's own validated token), never in the URL. The allow-list is the authorization: the client is trusted for the customers it names.
+- Bodies follow section 1's rules: unknown members and malformed JSON answer `400`.
+
+### 11.1 Read a checkout snapshot
+
+`POST /internal/v1/cart/checkout-snapshots`:
+
+```json
+{ "customerSubject": "<sub>", "cartVersion": 4 }
+```
+
+| Status | When |
+|---|---|
+| `200` | The customer's cart is at exactly `cartVersion`. The body is the cart, as in section 3. |
+| `400 validation-failed` | A missing or invalid `customerSubject`, or a `cartVersion` below 1 |
+| `409 cart-version-mismatch` | The cart is at another version. The problem has `currentVersion` (`0` for no cart). |
+| `422 cart-empty` | No cart, an expired cart, or a cart without lines |
+
+The read takes no lock and changes nothing. It never calls Catalog. The cart may change right after it.
+
+### 11.2 Complete a checkout
+
+`POST /internal/v1/cart/checkout-completions`:
+
+```json
+{ "customerSubject": "<sub>", "cartId": "<guid>", "cartVersion": 4 }
+```
+
+The cart is cleared **only if** it is still that cart at that version. That is the same operation, version check and cache update as `DELETE /api/v1/cart/items` with `If-Match: "4"`. The answer is always `200`:
+
+```json
+{ "outcome": "cleared" }
+```
+
+| `outcome` | Meaning |
+|---|---|
+| `cleared` | The cart was at that version, and it is now empty |
+| `cartChanged` | The cart is at another version, or it is another cart. Nothing changed: the customer's later changes are kept. |
+| `noCart` | The customer has no cart, or it expired |
+
+The call is idempotent by its condition: a repeat after a lost answer finds a newer version and changes nothing. `400 validation-failed` answers an invalid member.
