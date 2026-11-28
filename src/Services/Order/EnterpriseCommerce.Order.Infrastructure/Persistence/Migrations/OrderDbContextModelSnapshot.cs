@@ -24,6 +24,39 @@ namespace EnterpriseCommerce.Order.Infrastructure.Persistence.Migrations
 
             modelBuilder.HasSequence("OrderNumbers");
 
+            modelBuilder.Entity("EnterpriseCommerce.BuildingBlocks.Messaging.Consumption.ProcessedEvent", b =>
+                {
+                    b.Property<string>("Consumer")
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<int>("EventVersion")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Consumer", "EventId");
+
+                    b.HasIndex("Consumer", "ProcessedAt")
+                        .HasDatabaseName("IX_ProcessedEvents_Consumer_ProcessedAt");
+
+                    b.ToTable("ProcessedEvents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProcessedEvents_EventVersion", "[EventVersion] >= 1");
+                        });
+                });
+
             modelBuilder.Entity("EnterpriseCommerce.BuildingBlocks.Messaging.OutboxMessage", b =>
                 {
                     b.Property<long>("Sequence")

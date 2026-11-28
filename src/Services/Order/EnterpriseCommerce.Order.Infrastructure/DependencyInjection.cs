@@ -1,4 +1,5 @@
 using EnterpriseCommerce.BuildingBlocks.Messaging;
+using EnterpriseCommerce.BuildingBlocks.Messaging.Consumption;
 using EnterpriseCommerce.Order.Application.Checkout;
 using EnterpriseCommerce.Order.Application.Common;
 using EnterpriseCommerce.Order.Application.Orders;
@@ -65,6 +66,11 @@ public static class DependencyInjection
             configuration,
             OrderOutbox.Profile,
             provider => provider.GetRequiredService<IOptions<OrderDatabaseOptions>>().Value.ConnectionString);
+
+        // The first consumer (ADR-033 sections 4 to 6): Inventory's ReservationExpired through the inbox, on the relay's
+        // broker settings. Without a broker in Development it is disabled; checkout and reads never need it.
+        services.AddSingleton<IIntegrationEventHandler<OrderDbContext>, ReservationExpiredHandler>();
+        services.AddSqlServerInboxConsumer<OrderDbContext>(configuration, OrderConsumer.Profile);
 
         AddServiceClients(services, configuration);
         return services;

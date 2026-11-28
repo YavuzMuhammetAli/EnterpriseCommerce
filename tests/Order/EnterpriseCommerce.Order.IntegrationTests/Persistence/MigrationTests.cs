@@ -15,7 +15,7 @@ namespace EnterpriseCommerce.Order.IntegrationTests.Persistence;
 public sealed class MigrationTests(SqlServerTestDatabase database) : IClassFixture<SqlServerTestDatabase>
 {
     private static readonly string[] Tables =
-        ["Orders", "OrderLines", "OrderStatusChanges", "OrderReservations", "OrderReservationLines", "CheckoutSagas", "CheckoutSagaAttempts", "OutboxMessages"];
+        ["Orders", "OrderLines", "OrderStatusChanges", "OrderReservations", "OrderReservationLines", "CheckoutSagas", "CheckoutSagaAttempts", "OutboxMessages", "ProcessedEvents"];
 
     [Fact]
     public async Task FromAnEmptyDatabase_TheMigrationAppliesTheModel_WithNoPendingChanges()
@@ -25,7 +25,7 @@ public sealed class MigrationTests(SqlServerTestDatabase database) : IClassFixtu
 
         var applied = await context.Database.GetAppliedMigrationsAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(["InitialOrderSchema"], applied.Select(name => name[(name.IndexOf('_') + 1)..]));
+        Assert.Equal(["InitialOrderSchema", "InboxProcessedEvents"], applied.Select(name => name[(name.IndexOf('_') + 1)..]));
         Assert.Empty(await context.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -42,7 +42,7 @@ public sealed class MigrationTests(SqlServerTestDatabase database) : IClassFixtu
             + "CK_OrderReservationLines_Quantity,CK_OrderReservations_Lifetime,CK_OrderReservations_Recorded,CK_OrderReservations_Status,"
             + "CK_Orders_CartVersion,CK_Orders_ClosedReason,CK_Orders_Currency,CK_Orders_CustomerSubject,CK_Orders_FailedHasReason,CK_Orders_FailureReason,CK_Orders_Fingerprint,"
             + "CK_Orders_LineCount,CK_Orders_OrderNumber,CK_Orders_ReasonMatchesStatus,CK_Orders_Status,CK_Orders_Totals,CK_Orders_Version,"
-            + "CK_OrderStatusChanges_Status,CK_OutboxMessages_Attempts,CK_OutboxMessages_EnvelopeSize,CK_OutboxMessages_EventVersion",
+            + "CK_OrderStatusChanges_Status,CK_OutboxMessages_Attempts,CK_OutboxMessages_EnvelopeSize,CK_OutboxMessages_EventVersion,CK_ProcessedEvents_EventVersion",
             checks);
 
         var unique = await database.ScalarAsync<string>("SELECT STRING_AGG(i.name, ',') WITHIN GROUP (ORDER BY i.name) FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id WHERE t.is_ms_shipped = 0 AND i.is_unique = 1 AND i.is_primary_key = 0");
@@ -117,6 +117,21 @@ public sealed class MigrationTests(SqlServerTestDatabase database) : IClassFixtu
 
         await migrator.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(Tables.Length, await empty.ScalarAsync<int>($"SELECT COUNT(*) FROM sys.tables WHERE name IN ({tableList})"));
+    }
+
+    [Fact]
+    public async Task RollingBack_ADatabaseWithProcessedEvents_IsRefused_AndKeepsTheRecords()
+    {
+        await using var consumed = new SqlServerTestDatabase();
+        await consumed.InitializeAsync();
+        consumed.RequireAvailable();
+        await consumed.ExecuteAsync("INSERT INTO ProcessedEvents (Consumer, EventId, EventType, EventVersion, ProcessedAt) VALUES ('order.inventory-reservations', NEWID(), 'ReservationExpired', 1, SYSUTCDATETIME())");
+        await using var context = consumed.CreateContext();
+
+        var failure = await Assert.ThrowsAsync<SqlException>(() => context.GetService<IMigrator>().MigrateAsync("InitialOrderSchema", TestContext.Current.CancellationToken));
+
+        Assert.Equal(InboxProcessedEvents.ProcessedEventsExistError, failure.Number);
+        Assert.Equal(1, await consumed.ScalarAsync<int>("SELECT COUNT(*) FROM ProcessedEvents"));
     }
 
     [Fact]

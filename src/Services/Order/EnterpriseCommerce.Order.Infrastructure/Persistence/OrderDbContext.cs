@@ -1,5 +1,6 @@
 using System.Text.Json;
 using EnterpriseCommerce.BuildingBlocks.Messaging;
+using EnterpriseCommerce.BuildingBlocks.Messaging.Consumption;
 using EnterpriseCommerce.Order.Application.Common;
 using EnterpriseCommerce.Order.Domain.Checkout;
 using EnterpriseCommerce.Order.Domain.Common;
@@ -130,6 +131,7 @@ internal sealed class OrderDbContext(
         MapReservations(modelBuilder);
         MapSagas(modelBuilder);
         modelBuilder.MapOutboxMessages();
+        modelBuilder.MapProcessedEvents();
     }
 
     private static string InList<TEnum>()
