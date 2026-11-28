@@ -20,6 +20,7 @@ public sealed class DevelopmentRouteTests : IDisposable
         builder.UseSetting("ReverseProxy:Clusters:catalog:Destinations:primary:Address", "http://127.0.0.1:1/");
         builder.UseSetting("ReverseProxy:Clusters:inventory:Destinations:primary:Address", "http://127.0.0.1:1/");
         builder.UseSetting("ReverseProxy:Clusters:cart:Destinations:primary:Address", "http://127.0.0.1:1/");
+        builder.UseSetting("ReverseProxy:Clusters:order:Destinations:primary:Address", "http://127.0.0.1:1/");
     });
 
     [Fact]
@@ -99,6 +100,45 @@ public sealed class DevelopmentRouteTests : IDisposable
 
         // Forwarded to the (unreachable) Cart destination.
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+    }
+
+    [Fact]
+    public void TheOrderRoute_ExposesOnlyTheCustomerOrderApi()
+    {
+        // ADR-031 section 9: the storefront customer's orders; Order has no internal endpoints, and none may become reachable.
+        var route = Assert.Single(Routes(), candidate => candidate.Name.StartsWith("order", StringComparison.Ordinal));
+
+        Assert.Equal("order-api", route.Name);
+        Assert.Equal("/api/v1/orders/{**catch-all}", route.Path);
+        Assert.Equal(["localhost:7000"], route.Hosts);
+    }
+
+    [Theory]
+    [InlineData("POST", "/api/v1/orders")]
+    [InlineData("GET", "/api/v1/orders?page=2")]
+    [InlineData("GET", "/api/v1/orders/0196f0a0-0000-7000-8000-000000000002")]
+    [InlineData("POST", "/api/v1/orders/0196f0a0-0000-7000-8000-000000000002/cancel")]
+    public async Task TheOrderApi_IsForwardedOnTheServiceRouteHost(string method, string path)
+    {
+        using var client = _gateway.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://localhost:7000") });
+
+        using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path), TestContext.Current.CancellationToken);
+
+        // Forwarded to the (unreachable) Order destination.
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/v1/order")]
+    [InlineData("/api/v1/orderx/1")]
+    [InlineData("/api/v1/ordersx")]
+    public async Task OnlyTheOrdersPrefix_IsRouted(string path)
+    {
+        using var client = _gateway.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://localhost:7000") });
+
+        using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Theory]
