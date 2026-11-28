@@ -32,7 +32,7 @@ public sealed class CartSecurityTests(CartApiFixture fixture) : IClassFixture<Ca
 
     public static TheoryData<string> RejectedTokens() =>
     [
-        "merchant-portal audience", "admin audience", "service token", "expired", "wrong typ", "unknown key", "other issuer", "HS256", "garbage",
+        "merchant-portal audience", "admin audience", "service token of another service", "expired", "wrong typ", "unknown key", "other issuer", "HS256", "garbage",
     ];
 
     [Theory]
@@ -43,7 +43,7 @@ public sealed class CartSecurityTests(CartApiFixture fixture) : IClassFixture<Ca
         {
             "merchant-portal audience" => fixture.Tokens.CreateToken(TokenSpec.Customer("someone") with { Audiences = [TestTokenIssuer.MerchantAudience], ClientId = "bff-merchant" }),
             "admin audience" => fixture.Tokens.CreateToken(TokenSpec.Customer("someone") with { Audiences = ["ec-admin"], ClientId = "bff-admin" }),
-            "service token" => fixture.Tokens.CreateToken(new TokenSpec { Subject = "svc-order", ClientId = "svc-order", PrincipalType = "service", Audiences = ["cart-api"], Scope = "svc.cart.read" }),
+            "service token of another service" => fixture.Tokens.CreateToken(new TokenSpec { Subject = "svc-order", ClientId = "svc-order", PrincipalType = "service", Audiences = ["inventory-api"], Scope = "svc.inventory.reservations" }),
             "expired" => fixture.Tokens.CreateToken(TokenSpec.Customer("someone") with { ExpiresIn = TimeSpan.FromMinutes(-5) }),
             "wrong typ" => fixture.Tokens.CreateToken(TokenSpec.Customer("someone") with { TokenType = "JWT" }),
             "unknown key" => fixture.Tokens.CreateToken(TokenSpec.Customer("someone") with { SignWithUnknownKey = true }),
@@ -58,7 +58,7 @@ public sealed class CartSecurityTests(CartApiFixture fixture) : IClassFixture<Ca
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    public static TheoryData<string> NotCustomers() => ["service principal", "svc client", "no principal type"];
+    public static TheoryData<string> NotCustomers() => ["service principal", "svc client", "no principal type", "cart service token"];
 
     [Theory]
     [MemberData(nameof(NotCustomers))]
@@ -69,6 +69,9 @@ public sealed class CartSecurityTests(CartApiFixture fixture) : IClassFixture<Ca
             "service principal" => TokenSpec.Customer("svc-anything") with { PrincipalType = "service", ClientId = "svc-anything" },
             "svc client" => TokenSpec.Customer("someone") with { ClientId = "svc-anything" },
             "no principal type" => TokenSpec.Customer("someone") with { PrincipalType = null },
+            // Since Phase 7 Cart accepts its service audience for the checkout hand-off (ADR-032 section 4): such a
+            // token is valid, but never a customer, so the customer endpoints answer 403 instead of 401.
+            "cart service token" => new TokenSpec { Subject = CartApiFixture.CheckoutClient, ClientId = CartApiFixture.CheckoutClient, PrincipalType = "service", Audiences = ["cart-api"], Scope = "svc.cart.checkout" },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 

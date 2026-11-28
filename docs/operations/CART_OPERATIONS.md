@@ -51,6 +51,8 @@ This is the runbook of the Cart service. It covers:
 | `Cart:Authentication:Issuer` | none (Development: `https://localhost:7101/`) | Required, matched exactly against `iss`. HTTPS outside Development. |
 | `Cart:Authentication:MetadataAddress` | the issuer's discovery document | Optional internal address of Identity's metadata |
 | `Cart:Authentication:UserAudiences` | `[ec-storefront]` | The customer front ends whose user tokens are accepted |
+| `Cart:Authentication:ServiceAudience` | `cart-api` | The audience of service tokens for the internal checkout hand-off (ADR-032 section 4) |
+| `Cart:Checkout:AllowedClientIds` | `[]` | The `svc-` clients allowed to call the checkout hand-off (CART_API_CONTRACT.md section 11). **Empty by default, which denies every caller.** A deployment of Order adds `svc-order`, and `dotnet run deploy/dev/bff-dev-keys.cs` writes it for local runs only. Never commit a test client. |
 | `Cart:Catalog:BaseAddress` | none (Development: `https://localhost:7103/`) | Catalog's own address, ending with `/`. Required and HTTPS outside Development. |
 | `Cart:Catalog:Timeout` | 3 s | 100 ms to 10 s, per product read |
 | `Cart:Catalog:MaxResponseBytes` | 1 MiB | 64 KiB to 8 MiB |

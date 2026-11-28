@@ -115,6 +115,22 @@ public sealed class CartCommands(
             }, cancellationToken);
 
     /// <summary>
+    /// The checkout completion of ADR-032 section 3: clears the cart only if it is still the checked-out cart at the
+    /// checked-out version, through the same write as <see cref="ClearAsync"/>. Any other cart or version is refused
+    /// as <see cref="CartStatus.PreconditionFailed"/> and keeps the customer's later changes.
+    /// </summary>
+    public Task<CartCommandResult> ClearForCheckoutAsync(string customerSubject, Guid cartId, int cartVersion, CancellationToken cancellationToken) =>
+        WriteAsync("checkout_completion", customerSubject, cartVersion, session =>
+            session.Cart is { } cart && cart.Id == cartId
+                ? cart.Clear(session.Now) switch
+                {
+                    CartOutcome.Changed => Commit(CartStatus.Ok),
+                    CartOutcome.Unchanged => Discard(CartStatus.Ok),
+                    var other => throw new InvalidOperationException($"Unexpected outcome {other}."),
+                }
+                : Discard(CartStatus.PreconditionFailed), cancellationToken);
+
+    /// <summary>
     /// Re-reads every distinct product of the cart from Catalog, then applies the answers in one write (ADR-029 section 6).
     /// All or nothing: one failed read fails the refresh before anything is written.
     /// </summary>

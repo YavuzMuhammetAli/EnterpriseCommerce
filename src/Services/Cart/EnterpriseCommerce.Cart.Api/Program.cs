@@ -77,6 +77,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapCartHealthChecks();
 app.MapCartEndpoints();
+app.MapCheckoutEndpoints();
 
 await app.RunAsync();
 

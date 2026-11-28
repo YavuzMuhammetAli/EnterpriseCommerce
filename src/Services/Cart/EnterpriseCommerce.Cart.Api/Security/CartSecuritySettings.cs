@@ -1,3 +1,5 @@
+using EnterpriseCommerce.BuildingBlocks.Authentication;
+
 namespace EnterpriseCommerce.Cart.Api.Security;
 
 /// <summary>
@@ -11,6 +13,9 @@ internal sealed class CartAuthenticationSettings
     /// <summary>The storefront front end's audience (ADR-017 section 3): Cart serves storefront customers (ADR-029 section 1).</summary>
     public const string DefaultUserAudience = "ec-storefront";
 
+    /// <summary>The audience of service tokens issued for this service: the internal checkout hand-off (ADR-032 section 4).</summary>
+    public const string DefaultServiceAudience = "cart-api";
+
     /// <summary>Identity's public issuer URI, matched exactly against <c>iss</c>. Required.</summary>
     public string? Issuer { get; set; }
 
@@ -22,6 +27,9 @@ internal sealed class CartAuthenticationSettings
 
     /// <summary>The front-end audiences whose user tokens are customers. Defaults to the storefront.</summary>
     public string[]? UserAudiences { get; set; }
+
+    /// <summary>The audience of service tokens for the internal checkout hand-off (ADR-032).</summary>
+    public string ServiceAudience { get; set; } = DefaultServiceAudience;
 
     public IReadOnlyList<string> EffectiveUserAudiences => UserAudiences is { Length: > 0 } audiences ? audiences : [DefaultUserAudience];
 
@@ -41,9 +49,45 @@ internal sealed class CartAuthenticationSettings
             yield return $"{SectionName}:MetadataAddress must be an absolute URI.";
         }
 
-        if (EffectiveUserAudiences.Any(string.IsNullOrWhiteSpace))
+        if (string.IsNullOrWhiteSpace(ServiceAudience))
         {
-            yield return $"{SectionName}:UserAudiences must not contain an empty audience.";
+            yield return $"{SectionName}:ServiceAudience is required.";
+        }
+
+        if (EffectiveUserAudiences.Any(audience => string.IsNullOrWhiteSpace(audience) || audience == ServiceAudience))
+        {
+            yield return $"{SectionName}:UserAudiences must not contain an empty audience or the service audience.";
+        }
+    }
+}
+
+/// <summary>
+/// The internal checkout hand-off for Order (ADR-032, CART_API_CONTRACT.md section 11). Configuration section
+/// <c>Cart:Checkout</c>.
+/// </summary>
+internal sealed class CheckoutClientSettings
+{
+    public const string SectionName = "Cart:Checkout";
+
+    /// <summary>The scope a service token needs for the checkout hand-off.</summary>
+    public const string Scope = "svc.cart.checkout";
+
+    /// <summary>
+    /// The <c>svc-</c> clients allowed to read checkout snapshots and complete checkouts. Empty by default, which denies
+    /// every caller: Order's <c>svc-order</c> is added by deployment configuration only.
+    /// </summary>
+    public string[] AllowedClientIds { get; set; } = [];
+
+    public IEnumerable<string> Validate()
+    {
+        foreach (var clientId in AllowedClientIds)
+        {
+            if (clientId is null
+                || !clientId.StartsWith(CallerClaims.ServiceClientPrefix, StringComparison.Ordinal)
+                || clientId.Length <= CallerClaims.ServiceClientPrefix.Length)
+            {
+                yield return $"{SectionName}:AllowedClientIds may contain only '{CallerClaims.ServiceClientPrefix}' service clients.";
+            }
         }
     }
 }

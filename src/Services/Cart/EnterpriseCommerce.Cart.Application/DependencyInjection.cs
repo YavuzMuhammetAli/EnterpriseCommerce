@@ -11,6 +11,7 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<CartReader>();
         services.AddScoped<CartCommands>();
+        services.AddScoped<CartCheckout>();
         return services;
     }
 }

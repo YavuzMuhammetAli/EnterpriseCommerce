@@ -24,6 +24,9 @@ public class CartApiFixture : IAsyncLifetime
     /// <summary>A SQL Server address that refuses at once: the host starts, and every database call fails.</summary>
     public const string UnreachableDatabase = "Server=tcp:127.0.0.1,1;Connect Timeout=1;TrustServerCertificate=true";
 
+    /// <summary>The allow-listed client of the internal checkout hand-off in the fixture's host (ADR-032).</summary>
+    public const string CheckoutClient = "svc-test-order";
+
     private readonly Lazy<WebApplicationFactory<Program>> _factory;
 
     public CartApiFixture() => _factory = new(() => CreateFactory(), LazyThreadSafetyMode.ExecutionAndPublication);
@@ -55,6 +58,7 @@ public class CartApiFixture : IAsyncLifetime
             builder.UseSetting("Cart:Database:ApplyMigrationsAtStartup", "false");
             builder.UseSetting("Cart:Catalog:BaseAddress", StubCatalog.Address.AbsoluteUri);
             builder.UseSetting("Cart:Cleanup:Enabled", "false");
+            builder.UseSetting("Cart:Checkout:AllowedClientIds:0", CheckoutClient);
             ConfigureCache(builder);
             configure?.Invoke(builder);
             builder.ConfigureTestServices(services =>
@@ -90,6 +94,10 @@ public class CartApiFixture : IAsyncLifetime
     public string CustomerToken(string subject) => Tokens.CreateToken(TokenSpec.Customer(subject));
 
     public static string NewCustomer() => $"customer-{Guid.NewGuid():N}";
+
+    /// <summary>A service token of <paramref name="client"/> for the checkout hand-off.</summary>
+    public string ServiceToken(string client = CheckoutClient, string scope = "svc.cart.checkout", string audience = "cart-api") =>
+        Tokens.CreateToken(new TokenSpec { Subject = client, ClientId = client, PrincipalType = "service", Audiences = [audience], Scope = scope });
 
     /// <summary>Sends a request as <paramref name="subject"/> (a customer) with an optional body and headers.</summary>
     public Task<HttpResponseMessage> SendAsync(string? subject, HttpMethod method, string path, object? body = null, IReadOnlyDictionary<string, string>? headers = null) =>
