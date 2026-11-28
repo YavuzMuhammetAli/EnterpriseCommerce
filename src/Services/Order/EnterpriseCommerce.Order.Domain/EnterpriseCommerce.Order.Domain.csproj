@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Order Domain layer: the customer's order with its immutable line snapshots, exact money and status lifecycle, and
+    the checkout saga's state machine (ADR-031). Must not reference other layers or any infrastructure technology
+    (EF Core, SQL Server, MongoDB, Kafka, Redis, ASP.NET Core). Enforced by EnterpriseCommerce.ArchitectureTests.
+  -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EnterpriseCommerce.Order.UnitTests" />
+  </ItemGroup>
+
+</Project>

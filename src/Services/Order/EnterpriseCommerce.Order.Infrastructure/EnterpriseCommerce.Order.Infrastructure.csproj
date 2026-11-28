@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Order Infrastructure: EF Core persistence in the service's own SQL Server database (ADR-011, ADR-031), the saga
+    worker, the HTTP clients of Cart's checkout hand-off (ADR-032), Catalog's public product read and Inventory's
+    internal reservations with the svc-order service client, and the outbox and inbox through the messaging block
+    (ADR-033).
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+
+  <!-- Design-time only (dotnet ef migrations). Never flows to consumers or the published output. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EnterpriseCommerce.Order.Application\EnterpriseCommerce.Order.Application.csproj" />
+    <ProjectReference Include="..\EnterpriseCommerce.Order.Domain\EnterpriseCommerce.Order.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EnterpriseCommerce.Order.Api" />
+    <InternalsVisibleTo Include="EnterpriseCommerce.Order.IntegrationTests" />
+    <InternalsVisibleTo Include="EnterpriseCommerce.Order.UnitTests" />
+  </ItemGroup>
+
+</Project>

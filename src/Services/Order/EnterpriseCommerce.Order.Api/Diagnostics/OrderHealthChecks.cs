@@ -1,0 +1,39 @@
+using EnterpriseCommerce.Order.Infrastructure;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+namespace EnterpriseCommerce.Order.Api.Diagnostics;
+
+/// <summary>
+/// The health endpoints (ORDER_OPERATIONS.md section 3). Responses carry the status word only, never descriptions,
+/// exceptions or configuration; <c>Degraded</c> answers 200. They are anonymous.
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item><c>/health</c> and <c>/health/live</c>: process liveness only; no dependency outage fails them.</item>
+/// <item><c>/health/ready</c>: the database is reachable and its schema has every migration applied. Neither Kafka, Cart,
+/// Catalog nor Inventory is part of it: orders are read from SQL Server alone, and a checkout answers its dependencies'
+/// outages itself (ADR-031 section 7, ADR-033 section 6).</item>
+/// </list>
+/// </remarks>
+internal static class OrderHealthChecks
+{
+    public static IServiceCollection AddOrderHealthChecks(this IServiceCollection services)
+    {
+        services.AddHealthChecks()
+            .AddCheck<OrderDatabaseHealthCheck>(
+                "order-database", failureStatus: HealthStatus.Unhealthy, tags: [OrderInfrastructureHealth.ReadyTag], timeout: OrderInfrastructureHealth.CheckTimeout);
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapOrderHealthChecks(this IEndpointRouteBuilder endpoints)
+    {
+        var liveness = new HealthCheckOptions { Predicate = _ => false };
+        endpoints.MapHealthChecks("/health", liveness).AllowAnonymous();
+        endpoints.MapHealthChecks("/health/live", liveness).AllowAnonymous();
+        endpoints.MapHealthChecks("/health/ready", Tagged(OrderInfrastructureHealth.ReadyTag)).AllowAnonymous();
+        return endpoints;
+    }
+
+    private static HealthCheckOptions Tagged(string tag) => new() { Predicate = check => check.Tags.Contains(tag) };
+}

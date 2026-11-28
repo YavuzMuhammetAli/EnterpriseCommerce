@@ -35,6 +35,10 @@
     <ProjectReference Include="..\..\..\src\Services\Cart\EnterpriseCommerce.Cart.Application\EnterpriseCommerce.Cart.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Cart\EnterpriseCommerce.Cart.Domain\EnterpriseCommerce.Cart.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Cart\EnterpriseCommerce.Cart.Infrastructure\EnterpriseCommerce.Cart.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Api\EnterpriseCommerce.Order.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Application\EnterpriseCommerce.Order.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Domain\EnterpriseCommerce.Order.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Infrastructure\EnterpriseCommerce.Order.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

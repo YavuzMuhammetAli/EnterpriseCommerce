@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Api\EnterpriseCommerce.Order.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Application\EnterpriseCommerce.Order.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Domain\EnterpriseCommerce.Order.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Infrastructure\EnterpriseCommerce.Order.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
