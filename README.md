@@ -235,7 +235,7 @@ The suite contains unit tests (exception handling), integration tests (the real 
 
 **Implemented (Phase 3 S3, Tenant & Merchant):** self-service merchant onboarding ([ADR-022](docs/decisions/ADR-022-self-service-tenant-onboarding.md)). A signed-in merchant-portal user creates a tenant and becomes its owner, within a per-user limit (one by default). Idempotency keys are scoped per user, and both rules hold under concurrent requests.
 
-**Implemented (Phase 3 S4, Tenant & Merchant):** the first integration event, `TenantCreated` v1, written through a transactional outbox in both creation transactions and published to Kafka by a leader relay ([ADR-023](docs/decisions/ADR-023-integration-event-publishing-and-transactional-outbox-implementation.md)). No consumer exists yet.
+**Implemented (Phase 3 S4, Tenant & Merchant):** the first integration event, `TenantCreated` v1, written through a transactional outbox in both creation transactions and published to Kafka by a leader relay ([ADR-023](docs/decisions/ADR-023-integration-event-publishing-and-transactional-outbox-implementation.md)). It has no consumer yet.
 
 Naming and model: [ADR-020](docs/decisions/ADR-020-tenant-merchant-naming-and-tenant-merchant-cardinality.md).
 
@@ -259,24 +259,32 @@ Naming and model: [ADR-020](docs/decisions/ADR-020-tenant-merchant-naming-and-te
 - **Events** (`StockLevelChanged` and the four reservation events) through the transactional outbox. The outbox code is now the shared `BuildingBlocks.Messaging`, also used by Tenant & Merchant.
 - Tested locally against SQL Server 2022 and Kafka 4.4; not production-verified.
 
+**Implemented (Phase 6, Cart):** one cart per storefront customer on SQL Server, with Catalog snapshots through the public product read, optimistic concurrency, expiry, and a Redis cache that is never needed for correctness ([PHASE_6_CART.md](docs/architecture/PHASE_6_CART.md), [ADR-029](docs/decisions/ADR-029-cart-service-design.md), [ADR-030](docs/decisions/ADR-030-cart-redis-cache-consistency.md)). Tested locally against SQL Server 2022 and Redis 8.8.
+
+**Implemented (Phase 7, Order):** the Order service on its own SQL Server database ([PHASE_7_ORDER.md](docs/architecture/PHASE_7_ORDER.md), [ADR-031](docs/decisions/ADR-031-order-service-and-checkout-saga.md), [ADR-032](docs/decisions/ADR-032-cart-checkout-hand-off-to-order.md), [ADR-033](docs/decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md)).
+
+- **Checkout** of the customer's cart, idempotent per customer and key: a version-checked cart snapshot handed off by Cart, every price revalidated at Catalog, immutable line snapshots in exact money, and one all-or-nothing Inventory reservation.
+- **A durable checkout saga** with leased steps on every instance, idempotent recovery after timeouts and crashes, release compensation, a payment-window deadline, and an operator requeue for stuck sagas.
+- **Order events** (`OrderAwaitingPayment`, `OrderCancelled`, `OrderExpired`) through the shared outbox, and **the first event consumer**: Inventory's `ReservationExpired`, through the new inbox building block (deduplication, version selection, dead letters).
+- No payment: no order is confirmed before Phase 8. Tested locally against SQL Server 2022 and Kafka; not production-verified.
+
 **Not implemented yet:**
 
 - Invitation email delivery, merchant applications, subscriptions and usage (later Tenant & Merchant slices and Notification)
-- Cart, checkout, orders, payments, fulfillment, notifications and admin features
+- Payments and order confirmation (Phase 8), fulfillment, notifications and admin features
 - Catalog integration events, a product image upload pipeline, and anonymous storefront browsing through the storefront BFF
-- Event consumers and sagas
-- Redis usage in any business service (the BFF session store is implemented in Phase 2.3 S7)
+- Event consumers beyond Order's, and sagas beyond checkout
 - Application containers and Dockerfiles
 - OpenTelemetry, Prometheus, Grafana and Loki (planned as the observability phase)
-- The other six business services (only documented so far)
+- The other four business services (only documented so far)
 
 ## Roadmap (indicative)
 
 1. **Phase 1:** repository and solution foundation *(complete, audited)*
 2. **Phase 2:** Identity design and implementation *(implemented and tested locally; production gates open, see [brief](docs/architecture/PHASE_2_IDENTITY_DESIGN_BRIEF.md))*
 3. Observability foundation: OpenTelemetry, Collector, Prometheus, Grafana, Loki *(not started; Tenant & Merchant was authorized first)*
-4. Tenant & Merchant *(Phase 3: S1 to S4 done)*, Catalog *(Phase 4: implemented and tested locally)*, and Inventory *(not started)*
-5. Cart, Order and simulated Payment, for single-merchant checkout
+4. Tenant & Merchant *(Phase 3: S1 to S4 done)*, Catalog *(Phase 4)* and Inventory *(Phase 5)*: implemented and tested locally
+5. Cart *(Phase 6)* and Order *(Phase 7)*: implemented and tested locally; simulated Payment *(Phase 8)* next, for single-merchant checkout
 6. Fulfillment, Notification and Admin
 7. Multi-merchant checkout
 

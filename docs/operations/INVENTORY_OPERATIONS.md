@@ -30,7 +30,7 @@ The operational runbook of the Inventory service: local start, configuration, mi
 - item creation answers `503 catalog-unavailable`
 - without Kafka the relay is disabled, and events stay pending in `OutboxMessages`
 
-**The reservation API** has no allowed client by default. Order does not exist. To experiment, register an `svc-` client at Identity with the scope `svc.inventory.reservations` and the audience `inventory-api`, and list it in `Inventory__Reservations__AllowedClientIds__0`. Never commit such a client.
+**The reservation API** has no allowed client by default. Its caller is Order's `svc-order` (Phase 7): `dotnet run deploy/dev/bff-dev-keys.cs` registers it at Identity with the scope `svc.inventory.reservations` and the audience `inventory-api`, and `inventory-services.ps1` / `.sh` list it in `Inventory__Reservations__AllowedClientIds__0` ([ORDER_OPERATIONS.md](ORDER_OPERATIONS.md) section 1). Never commit a client to the allow-list.
 
 ## 2. Configuration
 

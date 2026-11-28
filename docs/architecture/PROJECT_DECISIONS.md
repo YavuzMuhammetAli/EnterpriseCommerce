@@ -255,7 +255,7 @@ Governing ADRs: [ADR-005](../decisions/ADR-005-kafka-for-asynchronous-communicat
   - Outbox rows are written in the business transaction, mapped from domain events at `SaveChanges`.
   - One leader relay per service publishes sequentially after the commit.
   - Delivery is at least once and never exactly once. A row that cannot be published halts the relay; it is never skipped.
-  - **Implemented in Tenant & Merchant (Phase 3 S4)**: the outbox, the relay, its health check and meters ([PHASE_3_S4_EVENT_FLOW.md](PHASE_3_S4_EVENT_FLOW.md), operations: [TENANT_MERCHANT_EVENT_RELAY.md](../operations/TENANT_MERCHANT_EVENT_RELAY.md)). No consumer exists yet: the consumer rules below bind the slice of the first consumer.
+  - **Implemented in Tenant & Merchant (Phase 3 S4)**: the outbox, the relay, its health check and meters ([PHASE_3_S4_EVENT_FLOW.md](PHASE_3_S4_EVENT_FLOW.md), operations: [TENANT_MERCHANT_EVENT_RELAY.md](../operations/TENANT_MERCHANT_EVENT_RELAY.md)). The consumer rules below were implemented with the first consumer, Order, in Phase 7: the inbox building block of `BuildingBlocks.Messaging` ([ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md)).
 - **Consumers (ADR-023):**
   - A processed-event record per (consumer, `eventId`), written with the effect, so a logical fact is applied at most once per consumer.
   - Each consumer declares one preferred version per event type, and applies a fact only from its selected version: the preferred version if it is published for that fact, otherwise the highest other supported one. The result never depends on arrival order.

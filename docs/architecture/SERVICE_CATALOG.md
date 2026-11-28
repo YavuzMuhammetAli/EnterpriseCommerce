@@ -15,7 +15,7 @@ The responsibilities below set boundaries, not detailed designs. Entities, APIs 
 | 3 | Catalog | `EnterpriseCommerce.Catalog` | MongoDB | Implemented in Phase 4 ([ADR-024](../decisions/ADR-024-catalog-service-design.md), [ADR-025](../decisions/ADR-025-merchant-authorization-through-tenant-merchant-membership-verification.md), [PHASE_4_CATALOG.md](PHASE_4_CATALOG.md)) and tested locally against MongoDB 8.0. Not production-verified. No integration events yet. |
 | 4 | Inventory | `EnterpriseCommerce.Inventory` | SQL Server | Implemented in Phase 5 ([ADR-026](../decisions/ADR-026-inventory-service-design.md), [ADR-027](../decisions/ADR-027-catalog-variant-verification-for-other-services.md), [ADR-028](../decisions/ADR-028-inventory-integration-events-and-shared-outbox-building-block.md), [PHASE_5_INVENTORY.md](PHASE_5_INVENTORY.md)) and tested locally against SQL Server 2022 and Kafka. Not production-verified. |
 | 5 | Cart | `EnterpriseCommerce.Cart` | SQL Server + Redis (acceleration only) | Implemented in Phase 6 ([ADR-029](../decisions/ADR-029-cart-service-design.md), [ADR-030](../decisions/ADR-030-cart-redis-cache-consistency.md), [PHASE_6_CART.md](PHASE_6_CART.md)) and tested locally against SQL Server 2022 and Redis 8.8. Not CI-verified until pushed, and not production-verified. |
-| 6 | Order | `EnterpriseCommerce.Order` | SQL Server | Planned |
+| 6 | Order | `EnterpriseCommerce.Order` | SQL Server | Implemented in Phase 7 ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md), [ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md), [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md), [PHASE_7_ORDER.md](PHASE_7_ORDER.md)) and tested locally against SQL Server 2022 and Kafka. No payment, so no order is confirmed yet (Phase 8). Not CI-verified until pushed, and not production-verified. |
 | 7 | Payment | `EnterpriseCommerce.Payment` | SQL Server | Planned |
 | 8 | Fulfillment | `EnterpriseCommerce.Fulfillment` | SQL Server | Planned |
 | 9 | Notification | `EnterpriseCommerce.Notification` | SQL Server | Planned |
@@ -189,12 +189,12 @@ The responsibilities below set boundaries, not detailed designs. Entities, APIs 
   - **Expiry:** a multi-instance worker on database time (`UPDLOCK, READPAST` claims), and `/health/expiry`.
   - **Events:** `StockLevelChanged` and the four reservation events on `inventory.events`, through the transactional outbox and the shared relay of `BuildingBlocks.Messaging` ([ADR-028](../decisions/ADR-028-inventory-integration-events-and-shared-outbox-building-block.md)). Order is guaranteed per aggregate.
   - **Host:** local JWT validation through `BuildingBlocks.Authentication`, fail-closed policies, `X-Correlation-ID`, problem details, a 256 KiB body limit, and readiness on the database and its migrations.
+  - **Callers:** Order (Phase 7) creates and releases reservations as `svc-order`, and consumes `ReservationExpired` ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md), [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md)). Nothing commits a reservation before Phase 8.
 - **Not implemented yet:**
-  - consumers (none needed)
+  - consumers of Order's events (none needed)
   - a merchant view of reservations
   - Catalog-driven archival (Catalog publishes no events)
   - a movement retention policy
-  - Order, the intended reservation caller
 
 ## 5. Cart
 
@@ -210,8 +210,9 @@ The responsibilities below set boundaries, not detailed designs. Entities, APIs 
   - no stock reservation and no Inventory call
   - optimistic concurrency with server-side retries; expiry after 30 days of inactivity
   - a Redis cache ordered by `rowversion`, never needed for correctness
-  - the Gateway route `/api/v1/cart/**`; no internal endpoints
-- **Not implemented yet:** guest carts, multi-merchant carts, `Idempotency-Key` on add, a cart hand-over to Order (the checkout phase), and a Catalog price projection (Catalog publishes no events).
+  - the Gateway route `/api/v1/cart/**`
+  - since Phase 7, the internal checkout hand-off for `svc-order` only ([ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md), [CART_API_CONTRACT.md section 11](../api/CART_API_CONTRACT.md#11-internal-checkout-hand-off-for-order)): a version-checked snapshot read from SQL Server, and a version-conditional clear when the order is created. Scope `svc.cart.checkout`, audience `cart-api`, and the allow-list `Cart:Checkout:AllowedClientIds`, empty by default.
+- **Not implemented yet:** guest carts, multi-merchant carts, `Idempotency-Key` on add, and a Catalog price projection (Catalog publishes no events).
 
 ## 6. Order
 
@@ -223,7 +224,16 @@ The responsibilities below set boundaries, not detailed designs. Entities, APIs 
   - order snapshots
   - cancellation workflows
 - Orders keep **immutable snapshots** taken at checkout: product name, SKU, unit price, currency and quantity. Catalog price changes never modify historical orders.
-- `OrderConfirmed` is published only after checkout completes successfully. Checkout compensation and the cancellation of confirmed orders are separate workflows ([ADR-013](../decisions/ADR-013-saga-based-workflow-coordination.md)).
+- `OrderConfirmed` is published only after stock is reserved **and** payment has succeeded (ADR-013 rule 4), so it starts with Payment in Phase 8. Checkout compensation and the cancellation of confirmed orders are separate workflows ([ADR-013](../decisions/ADR-013-saga-based-workflow-coordination.md)).
+- **Implemented in Phase 7** (operations: [ORDER_OPERATIONS.md](../operations/ORDER_OPERATIONS.md); evidence and gates: [PHASE_7_ORDER.md](PHASE_7_ORDER.md)) ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md), [ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md), [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md), API: [ORDER_API_CONTRACT.md](../api/ORDER_API_CONTRACT.md), events: [ORDER_EVENTS.md](../events/ORDER_EVENTS.md)):
+  - **Customer API** (`/api/v1/orders`, `ec-storefront` tokens, the owner is the token's `sub`): idempotent checkout of the customer's cart (`Idempotency-Key`), order details with status history, newest-first history pages, and cancellation while the order awaits payment.
+  - **Statuses:** `Pending` → `AwaitingPayment`, and the terminal `CheckoutFailed`, `Cancelled` and `Expired`. `Confirmed` is reserved for Phase 8 (ADR-031 section 2, amending ADR-013 rule 3).
+  - **Checkout:** the cart snapshot from Cart, every price revalidated against Catalog's public read (a change answers `409 price-changed`), immutable line snapshots in exact `decimal(19,2)` money, one short SQL transaction for the order, the saga and the cart claim, then one all-or-nothing Inventory reservation keyed `order-{orderId}`.
+  - **The checkout saga:** durable state in SQL Server, step leases claimed on database time by a worker on every instance, idempotent remote calls, release compensation, the payment-window deadline, and `Stuck` after a bounded number of attempts, with an operator requeue.
+  - **Events:** `OrderAwaitingPayment`, `OrderCancelled` and `OrderExpired` v1 on `order.events`, through the shared outbox and relay, ordered per order.
+  - **The first consumer:** `order.inventory-reservations` applies `ReservationExpired` through the inbox building block of `BuildingBlocks.Messaging` (deduplication, version selection, dead letters).
+  - **Host:** `/health/ready` on SQL Server only; `/health/outbox`, `/health/consumer` and `/health/checkout` are never part of readiness.
+- **Not implemented yet:** payment and `Confirmed` (Phase 8), fulfillment and notifications, tax, shipping, discounts and addresses, guest and multi-merchant checkout, and merchant or administrative order views.
 
 ## 7. Payment
 
@@ -287,6 +297,7 @@ It routes Identity and each backend-for-frontend by host name, and it is the onl
   - the Catalog API: `/api/v1/catalog/**` on host `localhost:7000` (Phase 4)
   - the Inventory merchant API: `/api/v1/inventory/**` on host `localhost:7000` (Phase 5)
   - the Cart customer API: `/api/v1/cart/**` on host `localhost:7000` (Phase 6)
+  - the Order customer API: `/api/v1/orders/**` on host `localhost:7000` (Phase 7)
 - **Internal paths are never forwarded.** A path whose first segment is `internal` answers `404` on every host, by every route and in every environment.
   - The check is case-insensitive, after percent-decoding and resolving empty and dot segments.
   - It runs on the incoming path, and again on the outgoing path of every proxied request after the route's transforms, so a prefix-removing or rewriting route cannot produce an internal destination (IDENTITY_API_CONTRACT.md section 2.12; finding P3-1, resolved).

@@ -2,7 +2,7 @@
 
 The integration events published by the Inventory service. The conventions (envelope, topics, versioning, consumer obligations) are in [README.md](README.md).
 
-- **Status:** **accepted** with [ADR-028](../decisions/ADR-028-inventory-integration-events-and-shared-outbox-building-block.md) and **published** since Phase 5 (2026-11-24). No consumer exists yet; Order is expected to consume the reservation events, and a storefront availability projection `StockLevelChanged`.
+- **Status:** **accepted** with [ADR-028](../decisions/ADR-028-inventory-integration-events-and-shared-outbox-building-block.md) and **published** since Phase 5 (2026-11-24). Since Phase 7, Order consumes `ReservationExpired` (group `order.inventory-reservations`, [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md) section 6) and acknowledges the other events without a record. A storefront availability projection is the intended consumer of `StockLevelChanged`.
 - **Design:** [PHASE_5_INVENTORY.md](../architecture/PHASE_5_INVENTORY.md). **Facts:** [ADR-026](../decisions/ADR-026-inventory-service-design.md).
 
 ## Topic

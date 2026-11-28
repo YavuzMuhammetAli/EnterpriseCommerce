@@ -3,7 +3,8 @@
 The integration event contracts of EnterpriseCommerce and the conventions every contract follows.
 
 - **Status:** the conventions below are **accepted** in [ADR-023](../decisions/ADR-023-integration-event-publishing-and-transactional-outbox-implementation.md) (Phase 3 S4, 2026-11-23) and binding for every producer and consumer.
-- **Published:** `TenantCreated` v1, by Tenant & Merchant since Phase 3 S4 ([PHASE_3_S4_EVENT_FLOW.md](../architecture/PHASE_3_S4_EVENT_FLOW.md)). **No consumer exists yet**: the consumer rules below are accepted and bind the first consumer's slice.
+- **Published:** `TenantCreated` v1 by Tenant & Merchant since Phase 3 S4 ([PHASE_3_S4_EVENT_FLOW.md](../architecture/PHASE_3_S4_EVENT_FLOW.md)), Inventory's events since Phase 5, and Order's since Phase 7.
+- **Consumed:** since Phase 7, Order consumes Inventory's `ReservationExpired` through the inbox building block of `BuildingBlocks.Messaging`, which implements the consumer rules below ([ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md) section 4). Its acceptance tests C1 to C6 are in `tests/Order/EnterpriseCommerce.Order.IntegrationTests/Kafka`.
 - Kafka runs locally in KRaft mode with automatic topic creation disabled; topics come from [deploy/docker/kafka/topics.txt](../../deploy/docker/kafka/topics.txt).
 
 The accepted rules these conventions implement ([ADR-005](../decisions/ADR-005-kafka-for-asynchronous-communication.md), [ADR-012](../decisions/ADR-012-transactional-outbox-and-asynchronous-commands.md), [ADR-013](../decisions/ADR-013-saga-based-workflow-coordination.md), [ADR-014](../decisions/ADR-014-logical-tenant-isolation.md)):
