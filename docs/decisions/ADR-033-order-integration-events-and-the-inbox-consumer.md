@@ -106,7 +106,7 @@ The shared relay of `BuildingBlocks.Messaging`, unchanged:
   - The consumer is disabled with a warning in Development without a broker. Elsewhere it requires mutual TLS, as the relay does.
   - Consumer group: `<service>.<purpose>`.
   - Dead-letter topic: `<group>.dlt`. Locally it has 3 partitions, replication factor 1 and 14 days.
-  - Records are kept for 30 days by default and never fewer than 8, so at least the topic's 7 days plus a replay day. The leader deletes them in bounded batches by age.
+  - Records are kept for 30 days by default and never fewer than 8, so at least the topic's 7 days plus a replay day. Every consumer instance deletes expired records hourly, in bounded batches by age; concurrent deletions are harmless.
 - **Observability:** a health check (`Degraded` when the consumer stopped, is backing off, or has not polled lately), a meter `consumer.*` with bounded tags, and log event IDs 3350 to 3399.
 
 ### 5. Dead-letter scope (interprets ADR-023 section 7, by owner decision)
