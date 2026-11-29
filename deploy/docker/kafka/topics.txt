@@ -8,3 +8,8 @@ inventory.events          3           1            cleanup.policy=delete,retenti
 order.events              3           1            cleanup.policy=delete,retention.ms=604800000
 # Order's dead letters of inventory.events (ADR-033 sections 4 and 5): kept 14 days, twice the source topic's retention.
 order.inventory-reservations.dlt  3   1            cleanup.policy=delete,retention.ms=1209600000
+# Payment's events (ADR-036 section 1).
+payment.events            3           1            cleanup.policy=delete,retention.ms=604800000
+# The dead letters of Order's payment.events consumer and of Payment's order.events consumer (ADR-036 section 5): 14 days.
+order.payments.dlt        3           1            cleanup.policy=delete,retention.ms=1209600000
+payment.orders.dlt        3           1            cleanup.policy=delete,retention.ms=1209600000

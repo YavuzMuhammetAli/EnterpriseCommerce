@@ -21,7 +21,32 @@ public sealed class DevelopmentRouteTests : IDisposable
         builder.UseSetting("ReverseProxy:Clusters:inventory:Destinations:primary:Address", "http://127.0.0.1:1/");
         builder.UseSetting("ReverseProxy:Clusters:cart:Destinations:primary:Address", "http://127.0.0.1:1/");
         builder.UseSetting("ReverseProxy:Clusters:order:Destinations:primary:Address", "http://127.0.0.1:1/");
+        builder.UseSetting("ReverseProxy:Clusters:payment:Destinations:primary:Address", "http://127.0.0.1:1/");
     });
+
+    [Fact]
+    public void ThePaymentRoute_ExposesOnlyTheCustomerPaymentApi()
+    {
+        // ADR-034 section 2: the customer reads their payments; the internal creation for Order is never routed.
+        var route = Assert.Single(Routes(), candidate => candidate.Name.StartsWith("payment", StringComparison.Ordinal));
+
+        Assert.Equal("payment-api", route.Name);
+        Assert.Equal("/api/v1/payments/{**catch-all}", route.Path);
+        Assert.Equal(["localhost:7000"], route.Hosts);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/v1/payments/0196f0a0-0000-7000-8000-000000000009", HttpStatusCode.BadGateway)]
+    [InlineData("POST", "/internal/v1/payments", HttpStatusCode.NotFound)]
+    [InlineData("GET", "/api/v1/paymentsx/1", HttpStatusCode.NotFound)]
+    public async Task OnlyTheCustomerPaymentApi_IsForwarded(string method, string path, HttpStatusCode expected)
+    {
+        using var client = _gateway.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://localhost:7000") });
+
+        using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path), TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
 
     [Fact]
     public void NoDevelopmentRoute_MatchesAnInternalPath()
