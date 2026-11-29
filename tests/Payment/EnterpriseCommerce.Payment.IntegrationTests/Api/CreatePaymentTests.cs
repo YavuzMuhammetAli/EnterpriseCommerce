@@ -238,7 +238,10 @@ public sealed class CreatePaymentTests(PaymentApiFixture fixture) : IClassFixtur
     public async Task AProviderThatNeverAccepts_FailsOnlyAfterTheDeadlineAndTheSettleTime()
     {
         fixture.RequireAvailable();
-        using var response = await fixture.CreateAsync(PaymentApiFixture.NewRequest(PaymentApiFixture.NewCustomer(), "sim-unavailable", window: TimeSpan.FromSeconds(4)));
+        // The window must outlast the create itself: under full-suite load a create has waited more than
+        // 10 s for its transaction, and Payment then correctly refuses it as payment-window-elapsed.
+        using var response = await fixture.CreateAsync(PaymentApiFixture.NewRequest(PaymentApiFixture.NewCustomer(), "sim-unavailable", window: TimeSpan.FromSeconds(30)));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var id = (await PaymentApiFixture.ReadAsync(response)).GetProperty("id").GetGuid();
 
         await Eventually.TrueAsync(
@@ -247,7 +250,7 @@ public sealed class CreatePaymentTests(PaymentApiFixture fixture) : IClassFixtur
                 await fixture.SettleAsync(id, maxRuns: 2);
                 return await fixture.StatusAsync(id) == "Failed";
             },
-            TimeSpan.FromSeconds(30),
+            TimeSpan.FromSeconds(120),
             "the never-accepted payment fails after its deadline");
 
         var row = await fixture.PaymentRowAsync(id);
