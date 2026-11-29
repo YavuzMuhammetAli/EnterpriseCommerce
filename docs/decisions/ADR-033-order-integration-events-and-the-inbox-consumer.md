@@ -1,6 +1,6 @@
 # ADR-033: Order Integration Events and the Inbox Consumer
 
-- **Status:** Accepted (2026-11-28, by the project owner, with the Phase 7 plan)
+- **Status:** Accepted (2026-11-28, by the project owner, with the Phase 7 plan). Section 1 (`OrderConfirmed`) and section 4 (several consumers per service) amended by [ADR-036](ADR-036-payment-events-and-multiple-inbox-consumers.md) (2026-11-29, Phase 8).
 - **Date:** 2026-11-28
 - **Phase:** 7 (Order)
 - **Related:**

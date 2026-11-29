@@ -1,6 +1,6 @@
 # ADR-031: Order Service and the Checkout Saga
 
-- **Status:** Accepted (2026-11-28, by the project owner, with the Phase 7 plan)
+- **Status:** Accepted (2026-11-28, by the project owner, with the Phase 7 plan). Sections 2, 6, 8 and 9 amended, and section 10 resolved, by [ADR-035](ADR-035-checkout-payment-and-order-confirmation.md) (2026-11-29, Phase 8).
 - **Date:** 2026-11-28
 - **Phase:** 7 (Order)
 - **Related:**

@@ -12,7 +12,8 @@ API conventions and per-service API documentation.
 | [CATALOG_API_CONTRACT.md](CATALOG_API_CONTRACT.md) | Accepted and implemented in Phase 4 ([ADR-024](../decisions/ADR-024-catalog-service-design.md), [ADR-025](../decisions/ADR-025-merchant-authorization-through-tenant-merchant-membership-verification.md)): public discovery, merchant products and brands, the internal category taxonomy. Phase 5 adds the internal variant verification ([ADR-027](../decisions/ADR-027-catalog-variant-verification-for-other-services.md)). |
 | [INVENTORY_API_CONTRACT.md](INVENTORY_API_CONTRACT.md) | Accepted and implemented in Phase 5 ([ADR-026](../decisions/ADR-026-inventory-service-design.md)): merchant stock management and the internal reservation API. |
 | [CART_API_CONTRACT.md](CART_API_CONTRACT.md) | Accepted and implemented in Phase 6 ([ADR-029](../decisions/ADR-029-cart-service-design.md), [ADR-030](../decisions/ADR-030-cart-redis-cache-consistency.md)): the storefront customer's cart. Phase 7 adds the internal checkout hand-off for Order ([ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md)). |
-| [ORDER_API_CONTRACT.md](ORDER_API_CONTRACT.md) | Accepted in Phase 7 ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md)): checkout, the customer's orders and cancellation. |
+| [ORDER_API_CONTRACT.md](ORDER_API_CONTRACT.md) | Accepted in Phase 7 ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md)): checkout, the customer's orders and cancellation. Phase 8 adds the payment request and `Confirmed` ([ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md)). |
+| [PAYMENT_API_CONTRACT.md](PAYMENT_API_CONTRACT.md) | Accepted in Phase 8 ([ADR-034](../decisions/ADR-034-payment-service-design.md)): the internal payment creation for Order, and the customer's payment read. |
 
 ## Conventions
 

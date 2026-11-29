@@ -1,6 +1,6 @@
 # ADR-013: Saga-Based Workflow Coordination
 
-- **Status:** Accepted (architectural direction). Rule 3 amended, and the rule 9 items for checkout designed, by [ADR-031](ADR-031-order-service-and-checkout-saga.md) (2026-11-28, Phase 7).
+- **Status:** Accepted (architectural direction). Rule 3 amended, and the rule 9 items for checkout designed, by [ADR-031](ADR-031-order-service-and-checkout-saga.md) (2026-11-28, Phase 7). Rule 4's "payment authorization (simulated)" is met by a successful simulated charge ([ADR-035](ADR-035-checkout-payment-and-order-confirmation.md), 2026-11-29, Phase 8).
 - **Date:** 2026-11-17
 
 ## Context

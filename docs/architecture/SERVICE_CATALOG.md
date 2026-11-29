@@ -15,8 +15,8 @@ The responsibilities below set boundaries, not detailed designs. Entities, APIs 
 | 3 | Catalog | `EnterpriseCommerce.Catalog` | MongoDB | Implemented in Phase 4 ([ADR-024](../decisions/ADR-024-catalog-service-design.md), [ADR-025](../decisions/ADR-025-merchant-authorization-through-tenant-merchant-membership-verification.md), [PHASE_4_CATALOG.md](PHASE_4_CATALOG.md)) and tested locally against MongoDB 8.0. Not production-verified. No integration events yet. |
 | 4 | Inventory | `EnterpriseCommerce.Inventory` | SQL Server | Implemented in Phase 5 ([ADR-026](../decisions/ADR-026-inventory-service-design.md), [ADR-027](../decisions/ADR-027-catalog-variant-verification-for-other-services.md), [ADR-028](../decisions/ADR-028-inventory-integration-events-and-shared-outbox-building-block.md), [PHASE_5_INVENTORY.md](PHASE_5_INVENTORY.md)) and tested locally against SQL Server 2022 and Kafka. Not production-verified. |
 | 5 | Cart | `EnterpriseCommerce.Cart` | SQL Server + Redis (acceleration only) | Implemented in Phase 6 ([ADR-029](../decisions/ADR-029-cart-service-design.md), [ADR-030](../decisions/ADR-030-cart-redis-cache-consistency.md), [PHASE_6_CART.md](PHASE_6_CART.md)) and tested locally against SQL Server 2022 and Redis 8.8. Not CI-verified until pushed, and not production-verified. |
-| 6 | Order | `EnterpriseCommerce.Order` | SQL Server | Implemented in Phase 7 ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md), [ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md), [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md), [PHASE_7_ORDER.md](PHASE_7_ORDER.md)) and tested locally against SQL Server 2022 and Kafka. No payment, so no order is confirmed yet (Phase 8). Not CI-verified until pushed, and not production-verified. |
-| 7 | Payment | `EnterpriseCommerce.Payment` | SQL Server | Planned |
+| 6 | Order | `EnterpriseCommerce.Order` | SQL Server | Implemented in Phase 7 ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md), [ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md), [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md), [PHASE_7_ORDER.md](PHASE_7_ORDER.md)) and tested locally against SQL Server 2022 and Kafka. Phase 8 adds payment and `Confirmed` ([ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md)). Not CI-verified until pushed, and not production-verified. |
+| 7 | Payment | `EnterpriseCommerce.Payment` | SQL Server | Implemented in Phase 8 ([ADR-034](../decisions/ADR-034-payment-service-design.md), [ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md), [ADR-036](../decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md), [PHASE_8_PAYMENT.md](PHASE_8_PAYMENT.md)) with a simulated provider only, and tested locally against SQL Server 2022 and Kafka. Not CI-verified until pushed, and not production-verified: a real provider adapter is a production gate. |
 | 8 | Fulfillment | `EnterpriseCommerce.Fulfillment` | SQL Server | Planned |
 | 9 | Notification | `EnterpriseCommerce.Notification` | SQL Server | Planned |
 | 10 | Admin | `EnterpriseCommerce.Admin` | SQL Server | Planned |
@@ -224,7 +224,7 @@ The responsibilities below set boundaries, not detailed designs. Entities, APIs 
   - order snapshots
   - cancellation workflows
 - Orders keep **immutable snapshots** taken at checkout: product name, SKU, unit price, currency and quantity. Catalog price changes never modify historical orders.
-- `OrderConfirmed` is published only after stock is reserved **and** payment has succeeded (ADR-013 rule 4), so it starts with Payment in Phase 8. Checkout compensation and the cancellation of confirmed orders are separate workflows ([ADR-013](../decisions/ADR-013-saga-based-workflow-coordination.md)).
+- `OrderConfirmed` is published only after stock is reserved **and** payment has succeeded (ADR-013 rule 4). Since Phase 8, the reservation is committed only after a successful charge ([ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md)). Checkout compensation and the cancellation of confirmed orders are separate workflows ([ADR-013](../decisions/ADR-013-saga-based-workflow-coordination.md)).
 - **Implemented in Phase 7** (operations: [ORDER_OPERATIONS.md](../operations/ORDER_OPERATIONS.md); evidence and gates: [PHASE_7_ORDER.md](PHASE_7_ORDER.md)) ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md), [ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md), [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md), API: [ORDER_API_CONTRACT.md](../api/ORDER_API_CONTRACT.md), events: [ORDER_EVENTS.md](../events/ORDER_EVENTS.md)):
   - **Customer API** (`/api/v1/orders`, `ec-storefront` tokens, the owner is the token's `sub`): idempotent checkout of the customer's cart (`Idempotency-Key`), order details with status history, newest-first history pages, and cancellation while the order awaits payment.
   - **Statuses:** `Pending` → `AwaitingPayment`, and the terminal `CheckoutFailed`, `Cancelled` and `Expired`. `Confirmed` is reserved for Phase 8 (ADR-031 section 2, amending ADR-013 rule 3).
@@ -233,7 +233,13 @@ The responsibilities below set boundaries, not detailed designs. Entities, APIs 
   - **Events:** `OrderAwaitingPayment`, `OrderCancelled` and `OrderExpired` v1 on `order.events`, through the shared outbox and relay, ordered per order.
   - **The first consumer:** `order.inventory-reservations` applies `ReservationExpired` through the inbox building block of `BuildingBlocks.Messaging` (deduplication, version selection, dead letters).
   - **Host:** `/health/ready` on SQL Server only; `/health/outbox`, `/health/consumer` and `/health/checkout` are never part of readiness.
-- **Not implemented yet:** payment and `Confirmed` (Phase 8), fulfillment and notifications, tax, shipping, discounts and addresses, guest and multi-merchant checkout, and merchant or administrative order views.
+- **Phase 8** ([ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md), [ADR-036](../decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md)):
+  - `POST /api/v1/orders/{orderId}/payment` asks Payment to charge the order's own total through `svc-order` (scope `svc.payment.payments`).
+  - The saga states `RequestingPayment`, `AwaitingPaymentResult` and `CommittingReservation`.
+  - The second consumer `order.payments` (`PaymentSucceeded`, `PaymentFailed`).
+  - The Inventory commit, then `Confirmed` and `OrderConfirmed` v1. A declined payment fails the checkout (`PaymentDeclined`).
+  - Cancellation while a payment is in flight; a late charge is refunded by Payment.
+- **Not implemented yet:** cancellation or refund of a confirmed order, fulfillment and notifications, tax, shipping, discounts and addresses, guest and multi-merchant checkout, and merchant or administrative order views.
 
 ## 7. Payment
 
@@ -245,6 +251,15 @@ The responsibilities below set boundaries, not detailed designs. Entities, APIs 
   - payment failure handling
   - void and refund workflows
 - **Simulated initially.** Raw card data is **never collected, stored or processed**.
+- **Implemented in Phase 8** (operations: [PAYMENT_OPERATIONS.md](../operations/PAYMENT_OPERATIONS.md); evidence and gates: [PHASE_8_PAYMENT.md](PHASE_8_PAYMENT.md)) ([ADR-034](../decisions/ADR-034-payment-service-design.md), [ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md), [ADR-036](../decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md), API: [PAYMENT_API_CONTRACT.md](../api/PAYMENT_API_CONTRACT.md), events: [PAYMENT_EVENTS.md](../events/PAYMENT_EVENTS.md)):
+  - **Charge and refund** (owner decision; ADR-013 rule 4's authorization is a successful simulated charge). Authorization, capture and void are not modelled.
+  - **Internal API** `POST /internal/v1/payments` for `svc-order` only (scope `svc.payment.payments`, audience `payment-api`, the allow-list `Payment:Payments:AllowedClientIds`, empty by default). It is idempotent per client and key, with one payment per order.
+  - **Customer API** `GET /api/v1/payments/{paymentId}` (`ec-storefront` tokens; the owner is the subject Order stated).
+  - **A provider port** with a deterministic, durable simulated provider. It is refused in `Production`.
+  - **The state machine:** `Initiated`, `Processing`, `Unresolved` (reconciled by key), `Succeeded`, `Failed`, `RefundPending`, `Refunded`, and `RequiresIntervention` with an operator requeue. The transition history is append-only.
+  - **A lease-based worker** on every instance for charges, reconciliation and refunds.
+  - **Events** `PaymentSucceeded` and `PaymentFailed` v1 on `payment.events`, through the shared outbox. The consumer `payment.orders` reads `OrderCancelled`, `OrderExpired` and `OrderConfirmed`, and closures trigger refunds of late successes.
+- **Not implemented yet:** a real provider adapter, authorization and void, customer-requested refunds, partial refunds, and refund events.
 
 ## 8. Fulfillment
 

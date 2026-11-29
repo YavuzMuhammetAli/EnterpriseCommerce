@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.enterprisecommerce.local/events/order/OrderConfirmed.v1.schema.json",
+  "title": "OrderConfirmed, version 1 (payload)",
+  "description": "The payload of OrderConfirmed v1 (producer order, topic order.events, key = the merchant's tenant ID). It is the 'payload' property of an envelope that validates against envelope.v1.schema.json, whose aggregateId is the order and whose tenantId is the selling merchant. The order's payment succeeded and its reservation is committed: the checkout completed (ADR-013 rule 4, ADR-035 section 5). Emitted once per order. The order is guaranteed per order in commit order (ADR-033 section 2). It names no customer, cart, line content, reservation or idempotency key. Contract: docs/events/ORDER_EVENTS.md. Additional properties are allowed so that optional properties added later in v1 never invalidate messages for existing consumers.",
+  "type": "object",
+  "required": [
+    "orderNumber",
+    "status",
+    "total",
+    "paymentId",
+    "confirmedAtUtc",
+    "orderVersion"
+  ],
+  "properties": {
+    "orderNumber": {
+      "description": "The order's unique, human-readable number: EC- and 10 digits.",
+      "type": "string",
+      "pattern": "^EC-[0-9]{10}$"
+    },
+    "status": {
+      "description": "The order status after the fact (Confirmed for this event). Open set: consumers must handle unknown values (see the contract). Known values: Pending, AwaitingPayment, CheckoutFailed, Cancelled, Expired, Confirmed.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[A-Z][A-Za-z0-9]{0,31}$"
+    },
+    "total": {
+      "description": "The amount paid: the sum of the line totals, exact to 2 decimals (no tax, shipping or discount exists).",
+      "type": "object",
+      "required": [
+        "amount",
+        "currency"
+      ],
+      "properties": {
+        "amount": {
+          "description": "A decimal amount greater than 0 with at most 2 decimals.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "multipleOf": 0.01
+        },
+        "currency": {
+          "description": "The ISO 4217 code of the order's single currency (EUR, USD, GBP or TRY today).",
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      },
+      "additionalProperties": true
+    },
+    "paymentId": {
+      "description": "The payment that paid the order (Payment's identifier, opaque).",
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "confirmedAtUtc": {
+      "description": "When the order was confirmed, in Order's database time: ISO-8601 UTC with Z.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "orderVersion": {
+      "description": "The order's version after the fact. It increases with every transition, so a consumer can order one order's facts.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "additionalProperties": true
+}

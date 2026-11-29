@@ -6,11 +6,13 @@ The HTTP API of the Order service. The cross-service conventions (problem detail
   - [ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md): the design and the checkout saga
   - [ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md): the cart hand-off
   - [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md): events and the inbox
+  - [ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md): payment and confirmation (Phase 8)
 - **Events:** [ORDER_EVENTS.md](../events/ORDER_EVENTS.md). **Operations:** [ORDER_OPERATIONS.md](../operations/ORDER_OPERATIONS.md).
 - **Dependencies:**
   - Cart's internal checkout hand-off ([CART_API_CONTRACT.md section 11](CART_API_CONTRACT.md#11-internal-checkout-hand-off-for-order))
   - Catalog's public product read ([CATALOG_API_CONTRACT.md section 2.2](CATALOG_API_CONTRACT.md#22-read-a-published-product))
-  - Inventory's internal reservations ([INVENTORY_API_CONTRACT.md section 7](INVENTORY_API_CONTRACT.md#7-internal-reservations))
+  - Inventory's internal reservations ([INVENTORY_API_CONTRACT.md section 7](INVENTORY_API_CONTRACT.md#7-internal-reservations)), including the commit (Phase 8)
+  - Payment's internal payment creation ([PAYMENT_API_CONTRACT.md section 3](PAYMENT_API_CONTRACT.md#3-internal-create-a-payment)), since Phase 8
 
 ## 1. Summary
 
@@ -19,6 +21,7 @@ The HTTP API of the Order service. The cross-service conventions (problem detail
 | `POST /api/v1/orders` | Storefront customer | [3](#3-check-out-the-cart) |
 | `GET /api/v1/orders` | Storefront customer | [4](#4-list-the-callers-orders) |
 | `GET /api/v1/orders/{orderId}` | Storefront customer | [5](#5-read-an-order) |
+| `POST /api/v1/orders/{orderId}/payment` | Storefront customer | [6a](#6a-pay-for-an-order) |
 | `POST /api/v1/orders/{orderId}/cancel` | Storefront customer | [6](#6-cancel-an-order) |
 | `GET /health`, `/health/live`, `/health/ready`, `/health/outbox`, `/health/consumer`, `/health/checkout` | Anonymous | [ORDER_OPERATIONS.md section 3](../operations/ORDER_OPERATIONS.md#3-health) |
 
@@ -26,7 +29,7 @@ The HTTP API of the Order service. The cross-service conventions (problem detail
 
 - **An order is always the caller's own.** Its owner is the token's `sub`, fixed at checkout. No route, query or body names a customer.
 - **Another customer's order answers `404`,** like an unknown order.
-- **The client never supplies** a price, a total, a currency, a merchant, a reservation or a status. Order takes them from Cart, Catalog and Inventory.
+- **The client never supplies** a price, a total, a currency, a merchant, a reservation, a payment result or a status. Order takes them from Cart, Catalog, Inventory and Payment. A customer never confirms an order.
 - **Request bodies** are JSON of at most 256 KiB (`413` above it).
   - A member that the contract does not define answers `400`, and so does malformed JSON.
   - Numbers are whole numbers where the contract says so.
@@ -153,6 +156,7 @@ What is refused:
   "subtotal": { "amount": 59.97, "currency": "EUR" },
   "total": { "amount": 59.97, "currency": "EUR" },
   "paymentDueAt": "2026-11-28T10:15:01+00:00",
+  "payment": null,
   "history": [
     { "status": "Pending", "reason": null, "at": "2026-11-28T10:00:00+00:00" },
     { "status": "AwaitingPayment", "reason": null, "at": "2026-11-28T10:00:01+00:00" }
@@ -166,15 +170,43 @@ What is refused:
 
 | Field | Meaning |
 |---|---|
-| `status` | **Open set.** `Pending`, `AwaitingPayment`, `CheckoutFailed`, `Cancelled`, `Expired`; `Confirmed` arrives with Payment (Phase 8). Treat an unknown value as not actionable. |
-| `failureReason` | For `CheckoutFailed`, an open set: `InsufficientStock`, `ItemNotStocked`, `InventoryUnavailable`, `ReservationExpired`. Otherwise `null`. |
+| `status` | **Open set.** `Pending`, `AwaitingPayment`, `CheckoutFailed`, `Cancelled`, `Expired`, `Confirmed` (since Phase 8: paid, and the stock committed). Treat an unknown value as not actionable. |
+| `failureReason` | For `CheckoutFailed`, an open set: `InsufficientStock`, `ItemNotStocked`, `InventoryUnavailable`, `ReservationExpired`, `PaymentDeclined` (Phase 8). Otherwise `null`. |
 | `closedReason` | For `Cancelled` and `Expired`, an open set: `CustomerRequested`, `PaymentWindowElapsed`, `ReservationExpired`. Otherwise `null`. |
 | `lines` | **Immutable snapshots** taken from Catalog at checkout: name, SKU, options, the first image, the unit price. A later Catalog change never alters them. |
 | `lineTotal`, `subtotal`, `total` | Computed by Order: `unitPrice × quantity`, then the sum. They are exact to 2 decimals and never rounded. `total` equals `subtotal`: no tax, shipping or discount exists. |
 | `paymentDueAt` | For `AwaitingPayment`, until when the stock is reserved. Otherwise `null`, or the past deadline. |
+| `payment` | `null` until the customer requests payment (section 6a). Then `{ "paymentId": "<id or null>", "requestedAt": "...", "payBy": "..." }`. `paymentId` is `null` until Payment has accepted the request; read the payment's details at `GET /api/v1/payments/{paymentId}` ([PAYMENT_API_CONTRACT.md section 4](PAYMENT_API_CONTRACT.md#4-read-a-payment)). |
 | `history` | The status changes in order, oldest first |
+| `version` | Increases with every status change, and once when payment is requested. It is the `ETag`. |
 
-**Payment is not available yet.** An `AwaitingPayment` order cannot be paid until the Payment service exists (Phase 8). It expires at `paymentDueAt`.
+## 6a. Pay for an order
+
+`POST /api/v1/orders/{orderId}/payment` with:
+
+```json
+{ "paymentMethod": "sim-approve" }
+```
+
+`paymentMethod` is a **synthetic payment method token**, 1 to 64 of `a-z 0-9 -`. Payments are simulated, so no card data is ever accepted. The simulated provider's tokens and their deterministic outcomes are listed in [ADR-034 section 4](../decisions/ADR-034-payment-service-design.md#4-the-provider-port-and-the-simulated-provider).
+
+**What happens** (ADR-035 sections 2 to 5):
+
+1. Order records the request and asks Payment to charge **the order's own total**, before `payBy` (`paymentDueAt` minus 2 minutes by default).
+2. Payment reports its result through an event. On success, Order commits the reserved stock, and the order becomes **`Confirmed`**.
+3. On a decline, the order becomes `CheckoutFailed` (`PaymentDeclined`), and its stock is released. A new attempt needs a new checkout.
+4. Without a result by `paymentDueAt`, the order expires (`PaymentWindowElapsed`). **A charge that succeeds after the order closed is refunded automatically.**
+
+| Status | When |
+|---|---|
+| `202` | The payment is requested, or was already requested with the same `paymentMethod` (a repeat is safe). The body is the order: read it again until it leaves `AwaitingPayment`. |
+| `400` `validation-failed` | A missing or malformed `paymentMethod` |
+| `404` `order-not-found` | An unknown order, or another customer's |
+| `409` `order-not-payable` | The order is not `AwaitingPayment`. The problem has `status`. |
+| `409` `payment-already-requested` | A payment was already requested with another `paymentMethod` |
+| `409` `payment-window-elapsed` | `payBy` has passed; the order expires at `paymentDueAt` |
+
+**Idempotency.** An order has at most one payment, so the order is the scope: no `Idempotency-Key` is needed. The fingerprint is `paymentMethod`, and the request is kept for the order's lifetime.
 
 ## 6. Cancel an order
 
@@ -182,9 +214,9 @@ What is refused:
 
 | Status | When |
 |---|---|
-| `200` | The order was `AwaitingPayment` and is now `Cancelled` (`closedReason: CustomerRequested`), or it was already cancelled. The body is the order. |
+| `200` | The order was `AwaitingPayment` and is now `Cancelled` (`closedReason: CustomerRequested`), or it was already cancelled. The body is the order. A payment may still be in flight: a charge that succeeds afterwards is refunded automatically (ADR-035 section 7). |
 | `404` `order-not-found` | An unknown order, or another customer's |
-| `409` `order-not-cancellable` | Any other status. A `Pending` order is still being reserved, so read it again shortly. A `CheckoutFailed` or `Expired` order is already closed. The problem has `status`. |
+| `409` `order-not-cancellable` | Any other status, or an `AwaitingPayment` order whose payment has already succeeded (it is being confirmed). A `Pending` order is still being reserved, so read it again shortly. A `CheckoutFailed`, `Expired` or `Confirmed` order is closed or paid. The problem has `status`. |
 
 **The reserved stock is released asynchronously,** after the cancellation is recorded. The order is cancelled at once: no payment can be collected for it afterwards (ADR-031 section 8).
 
@@ -199,6 +231,7 @@ What is refused:
 | `404` | `order-not-found` | No such order of the caller |
 | `409` | `cart-version-mismatch`, `cart-has-unavailable-items`, `price-changed`, `cart-already-checked-out` | Section 3 |
 | `409` | `order-not-cancellable` | Section 6 |
+| `409` | `order-not-payable`, `payment-already-requested`, `payment-window-elapsed` | Section 6a |
 | `409` | `concurrency-conflict` | Concurrent changes to the order kept winning. Read it and try again. |
 | `413` | (RFC 9110 `#section-15.5.14`) | The body is over 256 KiB |
 | `422` | `cart-empty`, `items-unavailable`, `idempotency-key-reused` | Section 3 |
@@ -214,7 +247,8 @@ Every problem has `type`, `title`, `status`, `instance` (`"<METHOD> <path>"`), `
 
 ## 9. Not provided
 
-- **Payment, confirmation and cancellation of a confirmed order:** Payment (Phase 8), with Fulfillment.
+- **Cancellation or refund of a confirmed order:** a separate workflow (ADR-013 rule 6), with Fulfillment.
+- **A second payment attempt** after a decline: the customer checks out again (ADR-035 section 2).
 - **Guest checkout and multi-merchant checkout** (ADR-013 rule 8).
 - **Shipping and billing addresses, tax, shipping costs, discounts and coupons:** no rule or service exists, and none is invented.
 - **A merchant view of orders**, and **an administrative view**: later phases.

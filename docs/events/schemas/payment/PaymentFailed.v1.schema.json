@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.enterprisecommerce.local/events/payment/PaymentFailed.v1.schema.json",
+  "title": "PaymentFailed, version 1 (payload)",
+  "description": "The payload of PaymentFailed v1 (producer payment, topic payment.events, key = the merchant's tenant ID). It is the 'payload' property of an envelope that validates against envelope.v1.schema.json, whose aggregateId is the payment and whose tenantId is the selling merchant. The payment ended without a charge: definitively declined, never sent before its deadline, or stopped because the order closed (ADR-034 section 5). Emitted once per payment; the payment is terminal. The order is guaranteed per payment in commit order (ADR-036 section 2). It names no customer, payment method, idempotency key or provider reference. Contract: docs/events/PAYMENT_EVENTS.md. Additional properties are allowed so that optional properties added later in v1 never invalidate messages for existing consumers.",
+  "type": "object",
+  "required": [
+    "orderId",
+    "orderNumber",
+    "reason",
+    "paymentVersion"
+  ],
+  "properties": {
+    "orderId": {
+      "description": "The order the payment belongs to (Order's identifier).",
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "orderNumber": {
+      "description": "The order's unique, human-readable number: EC- and 10 digits.",
+      "type": "string",
+      "pattern": "^EC-[0-9]{10}$"
+    },
+    "reason": {
+      "description": "Why nothing was charged. Open set: consumers must handle unknown values (see the contract). Known values: Declined, PaymentWindowElapsed, OrderClosed.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[A-Z][A-Za-z0-9]{0,31}$"
+    },
+    "paymentVersion": {
+      "description": "The payment's version after the fact. It increases with every transition, so a consumer can order one payment's facts.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "additionalProperties": true
+}

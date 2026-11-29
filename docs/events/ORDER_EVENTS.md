@@ -2,10 +2,10 @@
 
 These are the integration events the Order service publishes, and the Inventory events it consumes. The conventions (envelope, topics, versioning, consumer obligations) are in [README.md](README.md).
 
-- **Status:** accepted with [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md), and published since Phase 7 (2026-11-28).
-  - No consumer exists yet. Payment (Phase 8) is the intended one.
-  - Order itself is the platform's **first consumer**. It reads `ReservationExpired` from `inventory.events` (section [Consumed events](#consumed-events)).
-- **Design:** [PHASE_7_ORDER.md](../architecture/PHASE_7_ORDER.md). **Facts:** [ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md).
+- **Status:** accepted with [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md), and published since Phase 7 (2026-11-28). `OrderConfirmed` was added in Phase 8 (2026-11-29, [ADR-036](../decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md)).
+  - Payment consumes `OrderCancelled`, `OrderExpired` and `OrderConfirmed` (`payment.orders`, [PAYMENT_EVENTS.md](PAYMENT_EVENTS.md#consumed-events)).
+  - Order itself is the platform's **first consumer**. It reads `ReservationExpired` from `inventory.events`, and since Phase 8 `PaymentSucceeded` and `PaymentFailed` from `payment.events` (section [Consumed events](#consumed-events)).
+- **Design:** [PHASE_7_ORDER.md](../architecture/PHASE_7_ORDER.md) and [PHASE_8_PAYMENT.md](../architecture/PHASE_8_PAYMENT.md). **Facts:** [ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md) and [ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md).
 
 ## Topic
 
@@ -26,10 +26,11 @@ These are the integration events the Order service publishes, and the Inventory 
 |---|---|---|
 | [`OrderAwaitingPayment`](#orderawaitingpayment-v1) | 1 | `Pending` → `AwaitingPayment`: every line's stock is reserved until `paymentDueAtUtc` |
 | [`OrderCancelled`](#ordercancelled-and-orderexpired-v1) | 1 | `AwaitingPayment` → `Cancelled`: the customer cancelled |
-| [`OrderExpired`](#ordercancelled-and-orderexpired-v1) | 1 | `AwaitingPayment` → `Expired`: the payment window ended, or the reservation expired |
+| [`OrderExpired`](#ordercancelled-and-orderexpired-v1) | 1 | `AwaitingPayment` → `Expired`: the payment window ended, or the reservation expired (also when a commit after a successful payment found the reservation expired) |
+| [`OrderConfirmed`](#orderconfirmed-v1) | 1 | `AwaitingPayment` → `Confirmed`: the payment succeeded and the reservation is committed (ADR-035 section 5) |
 
 - **Every event is published in version 1 only** (`publishedVersions: [1]`).
-- **Nothing else is published.** No event exists for a `Pending` order or a failed checkout: no consumer needs them (ADR-033 section 1). `OrderConfirmed` comes with Payment (Phase 8).
+- **Nothing else is published.** No event exists for a `Pending` order or a failed checkout, including a declined payment (`CheckoutFailed` with `PaymentDeclined`): no consumer needs them (ADR-033 section 1, ADR-036 section 3). A payment request is not a fact of its own.
 - **Idempotent replays and refused requests emit nothing.** That covers a repeated checkout with the same key, a repeated cancellation, a late Inventory event, a saga step that is repeated, and every refused checkout.
 
 **Never in a message** (ADR-023 section 4):
@@ -46,7 +47,8 @@ These are the integration events the Order service publishes, and the Inventory 
 |---|---|---|
 | A customer request (checkout, cancellation) | The request's `X-Correlation-ID` | The same |
 | The saga worker (a deadline, a retried step) | The order's checkout correlation ID | The same |
-| A consumed `ReservationExpired` | The consumed message's `correlationId` | The consumed message's `eventId` |
+| A consumed `ReservationExpired`, `PaymentSucceeded` or `PaymentFailed` | The consumed message's `correlationId` | The consumed message's `eventId` |
+| The commit step after a payment success (the saga worker) | The order's checkout correlation ID | The same |
 
 ## OrderAwaitingPayment v1
 
@@ -79,6 +81,21 @@ The two share one payload shape. Schemas: [OrderCancelled](schemas/order/OrderCa
 | `reason` | Open set: `CustomerRequested` (cancelled); `PaymentWindowElapsed` or `ReservationExpired` (expired) |
 | `orderVersion` | The order's version after the fact |
 
+## OrderConfirmed v1
+
+**Semantics.** The checkout completed: the order's payment succeeded and its reservation is committed (ADR-013 rule 4). It is emitted once per order, and no Phase 8 transition leaves `Confirmed`.
+
+Schema: [schemas/order/OrderConfirmed.v1.schema.json](schemas/order/OrderConfirmed.v1.schema.json). Sample: [samples/OrderConfirmed.v1.json](schemas/order/samples/OrderConfirmed.v1.json).
+
+| Property | Meaning |
+|---|---|
+| `orderNumber` | As above |
+| `status` | Open set: `Confirmed` for this event |
+| `total` | `{ amount, currency }`: the amount paid |
+| `paymentId` | The payment that paid the order (Payment's opaque ID) |
+| `confirmedAtUtc` | Order's database time of the confirmation |
+| `orderVersion` | The order's version after the fact |
+
 ## Unknown open-set values (consumer obligations)
 
 `status` and `reason` are open sets (ADR-023 section 3). A consumer that meets an unknown value keeps the raw value and processes the message. It fails closed, logs a Warning, and neither retries nor dead-letters the message.
@@ -94,7 +111,9 @@ The two share one payload shape. Schemas: [OrderCancelled](schemas/order/OrderCa
 
 ## Consumed events
 
-Order is the first consumer of the platform. It applies ADR-023 section 7 through the inbox consumer of `EnterpriseCommerce.BuildingBlocks.Messaging` (ADR-033 sections 4 to 6).
+Order is the first consumer of the platform. It applies ADR-023 section 7 through the inbox consumer of `EnterpriseCommerce.BuildingBlocks.Messaging` (ADR-033 sections 4 to 6). Since Phase 8 it runs two consumers (ADR-036 section 4): `order.inventory-reservations` (below) and [`order.payments`](#payment-results-orderpayments).
+
+### Reservation expiry (`order.inventory-reservations`)
 
 | Property | Value |
 |---|---|
@@ -112,7 +131,7 @@ Order is the first consumer of the platform. It applies ADR-023 section 7 throug
 
 | The order is | Effect |
 |---|---|
-| `AwaitingPayment` | `Expired` (`ReservationExpired`), emitting `OrderExpired`. The saga completes. |
+| `AwaitingPayment` (whatever the payment request's progress: none, requested, awaiting the result, or committing after a success) | `Expired` (`ReservationExpired`), emitting `OrderExpired`. The saga completes. Payment refunds a success on that event. |
 | `Pending`, the reservation not recorded yet | `CheckoutFailed` (`ReservationExpired`). The reservation is recorded as expired, and the saga completes. |
 | `Cancelled`, its release still pending | The saga completes: the reservation has ended. |
 | Terminal and settled, unknown, or another tenant's | No effect. The record is still written, because the fact was applied. |
@@ -127,3 +146,26 @@ Order is the first consumer of the platform. It applies ADR-023 section 7 throug
 - A message that fails the envelope or payload schema, a header disagreeing with the body, or an `eventVersion` missing from `publishedVersions` is dead-lettered at once.
 - A deterministic processing failure is dead-lettered after 5 attempts, with `dlt-reason: processing-failed`.
 - A transient database failure blocks the partition and is retried, never dead-lettered.
+
+### Payment results (`order.payments`)
+
+| Property | Value |
+|---|---|
+| Consumer group | `order.payments` |
+| Topic | `payment.events` ([PAYMENT_EVENTS.md](PAYMENT_EVENTS.md)) |
+| Dead-letter topic | `order.payments.dlt` (3 partitions, replication factor 1, 14 days locally) |
+| Supported | `PaymentSucceeded` v1 and `PaymentFailed` v1 (`S = {1}`, preferred `p = 1`) |
+| Settings | `Order:PaymentConsumer` (the same keys as `Order:Consumer`) |
+
+**The effect, in the transaction of the record** (ADR-035 section 4):
+
+- **Finding the order.** The order is found by the payload's `orderId` and the envelope's `tenantId`.
+- **Matching.** The event's payment (`aggregateId`) must be the order's requested payment. When the create answer was lost, the ID is recorded from the event. For a success, `amount` must equal the order's total exactly.
+
+| The order is | `PaymentSucceeded` | `PaymentFailed` |
+|---|---|---|
+| `AwaitingPayment`, payment requested or awaiting its result | The saga commits the reservation, then the order is `Confirmed` | `Declined`: `CheckoutFailed` (`PaymentDeclined`). Any other reason: `Expired` (`PaymentWindowElapsed`). The reservation is released. |
+| Committing after a success, `Confirmed`, terminal, unknown, or another tenant's | No effect, still recorded | No effect, still recorded |
+| A mismatching payment ID or amount | No effect, still recorded, logged at Warning | No effect, still recorded, logged at Warning |
+
+**A late success never reopens an order.** Payment refunds it after `OrderCancelled` or `OrderExpired` ([PAYMENT_EVENTS.md](PAYMENT_EVENTS.md#consumed-events)).

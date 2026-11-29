@@ -217,7 +217,7 @@ Planned checkout flow:
 
 Rules:
 
-- **States (amended by ADR-031 section 2).** ADR-013 named four: pending (draft), confirmed, checkout failed and cancelled. The public order statuses are now `Pending` (ADR-013's pending), `AwaitingPayment` (stock reserved, waiting for a payment result until the reservation's expiry), `CheckoutFailed`, `Cancelled`, `Expired` (the payment window or the reservation ended first) and `Confirmed` (reserved for Payment, Phase 8). Terminal states never reopen.
+- **States (amended by ADR-031 section 2).** ADR-013 named four: pending (draft), confirmed, checkout failed and cancelled. The public order statuses are now `Pending` (ADR-013's pending), `AwaitingPayment` (stock reserved, waiting for a payment result until the reservation's expiry), `CheckoutFailed`, `Cancelled`, `Expired` (the payment window or the reservation ended first) and `Confirmed` (paid and committed, since Phase 8, ADR-035). Terminal states never reopen.
 - **Phase 7 implements steps 1 to 6** (ADR-031):
   - the cart snapshot at the reviewed version, through Cart's internal hand-off
   - Catalog revalidation, with a `409 price-changed` instead of a silent new price
@@ -225,7 +225,11 @@ Rules:
   - one all-or-nothing Inventory reservation per order, with a deterministic key
   - a durable saga in SQL Server with a lease-based worker
 
-  **Step 7 (payment) and step 8 (confirmation) wait for Payment (Phase 8).**
+  **Phase 8 implements steps 7 and 8** ([ADR-034](../decisions/ADR-034-payment-service-design.md), [ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md)):
+  - the customer requests payment at Order, and Order asks Payment to charge the order's own total before `payBy`
+  - the payment is simulated as a charge, with a refund as compensation, by owner decision. ADR-013 rule 4's authorization is a successful simulated charge.
+  - on a success, Order commits the reservation and the order becomes `Confirmed`. A decline fails the checkout (`PaymentDeclined`).
+  - a success after the order closed, or after a refused commit, is refunded by Payment
 - **`OrderConfirmed` is never published before checkout has completed successfully.**
 - Checkout compensation and cancellation of an already confirmed order are **separate workflows**.
 - Reservation expiration uses an explicit expiration mechanism and a corresponding event. The detailed design comes in a later phase.
@@ -264,7 +268,8 @@ Governing ADRs: [ADR-005](../decisions/ADR-005-kafka-for-asynchronous-communicat
   - Unknown open-set values fail closed. Dead-letter topics are only for schema-invalid messages.
 - **First event:** `TenantCreated` v1 on `tenant-merchant.events` ([TENANT_MERCHANT_EVENTS.md](../events/TENANT_MERCHANT_EVENTS.md)). Membership events are deferred to the slice of their first consumer.
 - **Catalog publishes no events yet** ([ADR-024](../decisions/ADR-024-catalog-service-design.md) section 13): the standalone MongoDB has no multi-document transactions for a transactional outbox, and no consumer exists. A replica set, a MongoDB outbox design under ADR-023 and the first consumer come first.
-- **Order publishes on `order.events`** ([ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md)): `OrderAwaitingPayment`, `OrderCancelled` and `OrderExpired`, all v1, ordered per order. Contract: [ORDER_EVENTS.md](../events/ORDER_EVENTS.md).
+- **Order publishes on `order.events`** ([ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md)): `OrderAwaitingPayment`, `OrderCancelled`, `OrderExpired` and, since Phase 8, `OrderConfirmed` ([ADR-036](../decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md)), all v1, ordered per order. Contract: [ORDER_EVENTS.md](../events/ORDER_EVENTS.md).
+- **Payment publishes on `payment.events`** ([ADR-036](../decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md)): `PaymentSucceeded` and `PaymentFailed`, both v1, ordered per payment. Contract: [PAYMENT_EVENTS.md](../events/PAYMENT_EVENTS.md). Payment consumes Order's closures and confirmations (`payment.orders`). Order consumes Payment's results (`order.payments`). Since Phase 8 a service may run several inbox consumers.
 - **The first consumer is Order** (`order.inventory-reservations`, `ReservationExpired` v1), through the inbox consumer of `EnterpriseCommerce.BuildingBlocks.Messaging` (ADR-033, which amends ADR-028 section 4). The dead-letter scope, by owner decision:
   - schema failures are dead-lettered at once
   - deterministic processing failures after 5 attempts
@@ -308,7 +313,7 @@ Governing ADRs: [ADR-005](../decisions/ADR-005-kafka-for-asynchronous-communicat
 - Secrets are never committed. Local secrets live in a gitignored `.env`.
 - Sensitive information is never published in integration events.
 - Platform administration and merchant authorization are separate concerns.
-- Payment is simulated, and raw card data is never handled.
+- Payment is simulated, and raw card data is never handled. **Payment's internal API (accepted, [ADR-034](../decisions/ADR-034-payment-service-design.md)):** payment creation for an allow-listed service client only (audience `payment-api`, scope `svc.payment.payments`, empty allow-list by default). A customer reads only their own payments, and never creates, confirms or refunds one directly. The simulated provider is refused in `Production`.
 
 ## 11. MVP scope
 
@@ -371,6 +376,7 @@ These are **open**. They must not be decided silently. Each one is decided throu
 **Resolved since the Phase 1 audit:**
 
 - The checkout saga's state machine, timeouts and retry policies, the order statuses, the cart hand-off, and Order's events with the first inbox consumer ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md), [ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md), [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md)), Phase 7.
+- The Payment service, the payment model (charge and refund), payment results, confirmation, compensation of late successes, and several inbox consumers per service ([ADR-034](../decisions/ADR-034-payment-service-design.md), [ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md), [ADR-036](../decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md)), Phase 8. Customer-requested refund workflows stay post-MVP (section 11).
 
 - Identity protocol and provider: OAuth 2.0 / OpenID Connect with ASP.NET Core Identity and OpenIddict ([ADR-015](../decisions/ADR-015-identity-provider-aspnet-core-identity-and-openiddict.md), Phase 2.1).
 - Browser client architecture: a backend-for-frontend for every front end ([ADR-016](../decisions/ADR-016-browser-client-architecture-backend-for-frontend.md), Phase 2.2).
