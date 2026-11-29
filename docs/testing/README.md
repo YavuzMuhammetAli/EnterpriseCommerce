@@ -6,6 +6,7 @@
 |---|---|---|
 | `EnterpriseCommerce.{Service}.UnitTests` | Unit | Domain rules, application handlers and isolated components, with no I/O |
 | `EnterpriseCommerce.{Service}.IntegrationTests` | Integration | The real HTTP pipeline in memory (`WebApplicationFactory`), and later real infrastructure |
+| `EnterpriseCommerce.Checkout.EndToEndTests` | End to end | The checkout with payment (ADR-035): the real Order and Payment hosts in one process (each API under an extern alias), with their workers, relays and consumers, their own SQL Server databases and Kafka topics; Cart, Catalog and Inventory are Order's contract-pinned stubs. The 16 required payment scenarios assert both services' persisted state and the simulated provider's ledger. |
 | `EnterpriseCommerce.Bff.BrowserTests` | Browser | The BFF flows in Chromium, Firefox and WebKit (Playwright) against Identity and the BFF on real Kestrel listeners |
 | `EnterpriseCommerce.Gateway.IntegrationTests` | Integration | The Gateway's edge rules (internal paths are never forwarded) and the committed Development route set |
 | `EnterpriseCommerce.ArchitectureTests` | Architecture | Layer dependency direction, forbidden technologies in inner layers, no cross-service references, naming conventions, service ownership (credentials only in Identity, merchant roles never in Identity, no service naming another service's database), and the messaging boundaries of ADR-023 and ADR-028 (Confluent.Kafka declared only by `BuildingBlocks.Messaging`, the block referenced only by Infrastructure projects, no rejected messaging package, messaging types only in the block and in allow-listed publishers' Infrastructure) |
@@ -39,15 +40,15 @@ Infrastructure comes from the Compose profiles; there are no per-test containers
 
 | Variable | Needed by | Example (local) |
 |---|---|---|
-| `EC_TEST_SQLSERVER` | Identity, BFF, TenantMerchant, Inventory and Cart integration tests (throwaway databases, dropped afterwards) | `Server=127.0.0.1,1433;User ID=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=true` (`--profile sqlserver`) |
+| `EC_TEST_SQLSERVER` | Identity, BFF, TenantMerchant, Inventory, Cart, Order and Payment integration tests, and the checkout end-to-end tests (throwaway databases, dropped afterwards) | `Server=127.0.0.1,1433;User ID=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=true` (`--profile sqlserver`) |
 | `EC_TEST_REDIS_SESSIONS` | BFF integration and browser tests (the dedicated `noeviction` session Redis; keys under one prefix per run, deleted afterwards) | `127.0.0.1:6380,password=<REDIS_SESSIONS_PASSWORD>` (`--profile bff`) |
 | `EC_TEST_REDIS_RESTART_CONTAINER` | The real Redis restart test (it runs in the serial collection, after the parallel tests) | `enterprisecommerce-redis-sessions-1` |
 | `EC_TEST_REDIS_CACHE` | Cart's cache tests (the shared `allkeys-lru` cache Redis; keys under one prefix per fixture, deleted afterwards) | `127.0.0.1:6379,password=<REDIS_PASSWORD>` (`--profile redis`) |
 | `EC_TEST_REDIS_CACHE_RESTART_CONTAINER` | Cart's real cache Redis restart test (it stops and starts the container; serial collection) | `enterprisecommerce-redis-1` (`redis-cache` in CI) |
 | `EC_TEST_BROWSERS=true` | Playwright browser tests (they install the browsers on first run) | |
-| `EC_TEST_KAFKA` | TenantMerchant and Inventory Kafka tests of the outbox relay (one topic per test, created with AdminClient and deleted afterwards) | `127.0.0.1:9094` (`--profile kafka`) |
+| `EC_TEST_KAFKA` | TenantMerchant, Inventory, Order and Payment Kafka tests of the outbox relay and the inbox consumers, and the checkout end-to-end tests (topics per test or fixture, created with AdminClient and deleted afterwards) | `127.0.0.1:9094` (`--profile kafka`) |
 | `EC_TEST_KAFKA_RESTART_CONTAINER` | The real Kafka outage test (it stops and starts the broker; serial collection, after the parallel tests) | `enterprisecommerce-kafka-1` (`kafka` in CI) |
-| `EC_TEST_MEASURE=true` | The opt-in Inventory and Cart measurements (`InventoryMeasurements`, `CartMeasurements`); never in CI. `EC_TEST_MEASURE_OUTPUT` names a file the result rows are appended to. | |
+| `EC_TEST_MEASURE=true` | The opt-in measurements (`InventoryMeasurements`, `CartMeasurements`, `OrderMeasurements`, `PaymentMeasurements`, `CheckoutMeasurements`); never in CI. `EC_TEST_MEASURE_OUTPUT` names a file the result rows are appended to. | |
 | `EC_TEST_MONGODB` | Catalog integration tests (one throwaway database per test fixture, `ec_catalog_test_<guid>`, dropped afterwards) | `mongodb://localdev:<MONGO_ROOT_PASSWORD>@127.0.0.1:27018/?authSource=admin` (`MONGO_PORT=27018 docker compose --profile mongodb up -d --wait`) |
 
 Kafka behaviour is not mocked where it matters either. The TenantMerchant outbox relay's Kafka tests publish to a real broker:

@@ -16,6 +16,7 @@ EnterpriseCommerce/
 ├── tests/
 │   ├── {Service}/EnterpriseCommerce.{Service}.UnitTests/
 │   ├── {Service}/EnterpriseCommerce.{Service}.IntegrationTests/
+│   ├── EndToEnd/EnterpriseCommerce.Checkout.EndToEndTests/   cross-service checkout tests (Order and Payment, Phase 8)
 │   └── ArchitectureTests/EnterpriseCommerce.ArchitectureTests/
 ├── deploy/docker/                                   Docker Compose for local infrastructure
 ├── docs/                                            architecture, decisions (ADRs), api, events, security, testing
@@ -124,6 +125,7 @@ Some duplication between services (for example, the small exception handler in e
 | Building blocks | `EnterpriseCommerce.BuildingBlocks.{Concern}` | `EnterpriseCommerce.BuildingBlocks.Observability` (hypothetical) |
 | Unit tests | `EnterpriseCommerce.{Service}.UnitTests` | |
 | Integration tests | `EnterpriseCommerce.{Service}.IntegrationTests` | |
+| End-to-end tests | `EnterpriseCommerce.{Workflow}.EndToEndTests` | `EnterpriseCommerce.Checkout.EndToEndTests`: it may host several services' APIs, each under an extern alias; a service project never references another service's |
 | Namespaces | Follow the project name and folder path | `EnterpriseCommerce.Identity.Api.ExceptionHandling` |
 | Project folder | Same as the project name | `src/Services/Identity/EnterpriseCommerce.Identity.Api/` |
 
@@ -138,6 +140,9 @@ Some duplication between services (for example, the small exception handler in e
 | Tenant & Merchant API | `http://localhost:5102`, `https://localhost:7102` |
 | Catalog API | `http://localhost:5103`, `https://localhost:7103` |
 | Inventory API | `http://localhost:5104`, `https://localhost:7104` |
+| Cart API | `http://localhost:5105`, `https://localhost:7105` |
+| Order API | `http://localhost:5106`, `https://localhost:7106` |
+| Payment API | `http://localhost:5107`, `https://localhost:7107` |
 | BFF storefront, merchant, admin | `https://localhost:7201`, `7202`, `7203` |
 
 Future services get the next free port in the `51xx` range (and `71xx` for HTTPS), recorded in this table.

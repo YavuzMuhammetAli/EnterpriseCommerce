@@ -266,12 +266,20 @@ Naming and model: [ADR-020](docs/decisions/ADR-020-tenant-merchant-naming-and-te
 - **Checkout** of the customer's cart, idempotent per customer and key: a version-checked cart snapshot handed off by Cart, every price revalidated at Catalog, immutable line snapshots in exact money, and one all-or-nothing Inventory reservation.
 - **A durable checkout saga** with leased steps on every instance, idempotent recovery after timeouts and crashes, release compensation, a payment-window deadline, and an operator requeue for stuck sagas.
 - **Order events** (`OrderAwaitingPayment`, `OrderCancelled`, `OrderExpired`) through the shared outbox, and **the first event consumer**: Inventory's `ReservationExpired`, through the new inbox building block (deduplication, version selection, dead letters).
-- No payment: no order is confirmed before Phase 8. Tested locally against SQL Server 2022 and Kafka; not production-verified.
+- Tested locally against SQL Server 2022 and Kafka; not production-verified.
+
+**Implemented (Phase 8, Payment):** the Payment service on its own SQL Server database, and the completion of checkout in Order ([PHASE_8_PAYMENT.md](docs/architecture/PHASE_8_PAYMENT.md), [ADR-034](docs/decisions/ADR-034-payment-service-design.md), [ADR-035](docs/decisions/ADR-035-checkout-payment-and-order-confirmation.md), [ADR-036](docs/decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md)).
+
+- **Simulated payments only:** a charge and its refunds behind a provider port, with a deterministic, durable simulator chosen by synthetic method tokens. No card data exists anywhere, and the simulator is refused in `Production`.
+- **Money-safe processing:** every provider operation has a stable key persisted before its first call; a timeout is reconciled by query and never taken as a failure; nothing is charged after the order's deadline; a lease-based worker on every instance; an operator requeue for payments that need intervention.
+- **Checkout completion in Order:** the customer requests payment, Order asks Payment to charge the order's own total, and on `PaymentSucceeded` commits the reservation and confirms the order (`OrderConfirmed`). A decline fails the checkout; a success that arrives after the order closed is refunded.
+- **Events both ways** (`PaymentSucceeded`, `PaymentFailed`; `OrderCancelled`, `OrderExpired`, `OrderConfirmed`) through the shared outbox and inbox, which now runs several consumers per service.
+- Tested locally against SQL Server 2022 and Kafka, including an end-to-end suite of both services; not CI-verified until pushed, and not production-verified.
 
 **Not implemented yet:**
 
 - Invitation email delivery, merchant applications, subscriptions and usage (later Tenant & Merchant slices and Notification)
-- Payments and order confirmation (Phase 8), fulfillment, notifications and admin features
+- A real payment provider, customer-requested refunds, fulfillment, notifications and admin features
 - Catalog integration events, a product image upload pipeline, and anonymous storefront browsing through the storefront BFF
 - Event consumers beyond Order's, and sagas beyond checkout
 - Application containers and Dockerfiles
@@ -284,7 +292,7 @@ Naming and model: [ADR-020](docs/decisions/ADR-020-tenant-merchant-naming-and-te
 2. **Phase 2:** Identity design and implementation *(implemented and tested locally; production gates open, see [brief](docs/architecture/PHASE_2_IDENTITY_DESIGN_BRIEF.md))*
 3. Observability foundation: OpenTelemetry, Collector, Prometheus, Grafana, Loki *(not started; Tenant & Merchant was authorized first)*
 4. Tenant & Merchant *(Phase 3: S1 to S4 done)*, Catalog *(Phase 4)* and Inventory *(Phase 5)*: implemented and tested locally
-5. Cart *(Phase 6)* and Order *(Phase 7)*: implemented and tested locally; simulated Payment *(Phase 8)* next, for single-merchant checkout
+5. Cart *(Phase 6)*, Order *(Phase 7)* and simulated Payment *(Phase 8)*: implemented and tested locally, completing single-merchant checkout
 6. Fulfillment, Notification and Admin
 7. Multi-merchant checkout
 
