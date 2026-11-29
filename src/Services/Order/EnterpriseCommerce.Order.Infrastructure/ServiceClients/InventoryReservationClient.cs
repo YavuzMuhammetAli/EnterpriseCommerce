@@ -101,6 +101,35 @@ internal sealed partial class InventoryReservationClient(
         return outcome;
     }
 
+    public async Task<CommitOutcome> CommitAsync(Guid tenantId, Guid reservationId, string correlationId, CancellationToken cancellationToken)
+    {
+        var started = OrderMetrics.Start();
+        using var response = await ServiceHttpCaller.SendAsync(
+            httpClient, tokens, InventoryEndpointOptions.Scope, endpoint.Value.BaseAddress, client.Value.IsSpecified, HttpMethod.Post,
+            $"internal/v1/inventory/tenants/{tenantId:D}/reservations/{reservationId:D}/commit", null, null, correlationId, cancellationToken);
+
+        CommitOutcome outcome = response switch
+        {
+            { Failure: not CallFailure.None } => new CommitOutcome.Failed(StepFailure.Transient(Category(response.Failure))),
+            { Status: 200 } => Reservation(response.Body) is { ReservationId: var id, Status: ReservationState.Committed } reservation && id == reservationId
+                ? new CommitOutcome.Committed(reservation.Version)
+                : new CommitOutcome.Failed(StepFailure.Transient("malformed-answer")),
+            { Status: 409 } when response.ProblemType == TypeBase + "reservation-expired" => new CommitOutcome.Ended(ReservationState.Expired),
+            { Status: 409 } when response.ProblemType == TypeBase + "reservation-released" => new CommitOutcome.Ended(ReservationState.Released),
+            { Status: 404 } when response.ProblemType == TypeBase + "reservation-not-found" => new CommitOutcome.Failed(StepFailure.Defect("reservation-not-found")),
+            _ => new CommitOutcome.Failed(ByStatus(response.Status)),
+        };
+
+        Record("commit", outcome switch
+        {
+            CommitOutcome.Committed => "committed",
+            CommitOutcome.Ended { Status: var status } => status.ToString().ToLowerInvariant(),
+            CommitOutcome.Failed { Failure: var failure } => failure.Category,
+            _ => "unknown",
+        }, started, response);
+        return outcome;
+    }
+
     /// <summary>The reservation representation, or <c>null</c> when the body is not its documented shape.</summary>
     internal static ReservationRecord? Reservation(JsonDocument? body)
     {

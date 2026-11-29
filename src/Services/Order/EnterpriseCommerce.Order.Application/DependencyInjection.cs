@@ -13,6 +13,7 @@ public static class DependencyInjection
         services.AddScoped<CheckoutHandler>();
         services.AddScoped<ICheckoutStepRunner, CheckoutStepRunner>();
         services.AddScoped<CancelOrderHandler>();
+        services.AddScoped<RequestPaymentHandler>();
         return services;
     }
 }

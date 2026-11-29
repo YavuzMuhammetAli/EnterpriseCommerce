@@ -1,9 +1,8 @@
 namespace EnterpriseCommerce.Order.Domain.Orders;
 
 /// <summary>
-/// The public status of an order (ADR-031 section 2, amending ADR-013 rule 3). The contract treats it as an open set.
-/// <c>Confirmed</c> (stock reserved, payment succeeded, reservation committed) belongs to Payment (Phase 8) and has no
-/// value here, so no Phase 7 code can reach it.
+/// The public status of an order (ADR-031 section 2, amending ADR-013 rule 3; ADR-035 sections 4 and 5). The contract
+/// treats it as an open set.
 /// </summary>
 public enum OrderStatus
 {
@@ -21,6 +20,12 @@ public enum OrderStatus
 
     /// <summary>Terminal: the payment window ended, or the reservation expired, before a payment result.</summary>
     Expired,
+
+    /// <summary>
+    /// The checkout completed (ADR-013 rule 4, ADR-035 section 5): a matching payment succeeded and the reservation is
+    /// committed. No Phase 8 transition leaves it.
+    /// </summary>
+    Confirmed,
 }
 
 /// <summary>Why a checkout failed (an open set in the contract).</summary>
@@ -37,6 +42,9 @@ public enum CheckoutFailureReason
 
     /// <summary>The reservation had already expired when Order learned of it.</summary>
     ReservationExpired,
+
+    /// <summary>Payment definitively declined the order's payment (ADR-035 section 4); its stock is released.</summary>
+    PaymentDeclined,
 }
 
 /// <summary>Why an order that awaited payment closed (an open set in the contract).</summary>
@@ -76,6 +84,25 @@ public enum CancelOutcome
     /// <summary>The order was already cancelled: nothing changed.</summary>
     AlreadyCancelled,
 
-    /// <summary>The order is in a status that cannot be cancelled: nothing changed.</summary>
+    /// <summary>The order is in a status that cannot be cancelled, or its payment already succeeded: nothing changed.</summary>
     NotCancellable,
+}
+
+/// <summary>The outcome of a customer's payment request (ADR-035 section 2).</summary>
+public enum PaymentRequestOutcome
+{
+    /// <summary>The payment is requested now.</summary>
+    Requested,
+
+    /// <summary>A payment was already requested with the same method: nothing changed.</summary>
+    AlreadyRequested,
+
+    /// <summary>A payment was already requested with another method: nothing changed.</summary>
+    DifferentMethod,
+
+    /// <summary>The order does not await payment: nothing changed.</summary>
+    NotPayable,
+
+    /// <summary>The order's <c>payBy</c> has passed: nothing changed.</summary>
+    WindowElapsed,
 }

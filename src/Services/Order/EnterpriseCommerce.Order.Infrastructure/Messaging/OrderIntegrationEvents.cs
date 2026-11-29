@@ -17,6 +17,7 @@ internal static class OrderIntegrationEvents
     public const string OrderAwaitingPaymentEventType = "OrderAwaitingPayment";
     public const string OrderCancelledEventType = "OrderCancelled";
     public const string OrderExpiredEventType = "OrderExpired";
+    public const string OrderConfirmedEventType = "OrderConfirmed";
 
     /// <summary>
     /// The versions each public event is published in. One version normally; a breaking change lists the new version
@@ -49,6 +50,13 @@ internal static class OrderIntegrationEvents
             cancelled.OrderNumber, nameof(OrderStatus.Cancelled), cancelled.Reason.ToString(), cancelled.OrderVersion)),
         OrderExpired expired => Fact(OrderExpiredEventType, expired.OrderId, expired.MerchantTenantId, expired.OccurredAt, new OrderClosedV1Payload(
             expired.OrderNumber, nameof(OrderStatus.Expired), expired.Reason.ToString(), expired.OrderVersion)),
+        OrderConfirmed confirmed => Fact(OrderConfirmedEventType, confirmed.OrderId, confirmed.MerchantTenantId, confirmed.OccurredAt, new OrderConfirmedV1Payload(
+            confirmed.OrderNumber,
+            nameof(OrderStatus.Confirmed),
+            new OrderMoneyV1(confirmed.Total, confirmed.Currency),
+            confirmed.PaymentId,
+            confirmed.OccurredAt,
+            confirmed.OrderVersion)),
         null => throw new ArgumentNullException(nameof(domainEvent)),
         _ => throw new InvalidOperationException($"The domain event {domainEvent.GetType().Name} has no integration event mapping."),
     };
@@ -85,4 +93,16 @@ internal sealed record OrderClosedV1Payload(
     string OrderNumber,
     string Status,
     string Reason,
+    long OrderVersion);
+
+/// <summary>
+/// The payload of <c>OrderConfirmed</c> v1 (<c>docs/events/schemas/order/OrderConfirmed.v1.schema.json</c>, ADR-036
+/// section 3). <paramref name="Status"/> is an open set; <paramref name="PaymentId"/> is Payment's opaque identifier.
+/// </summary>
+internal sealed record OrderConfirmedV1Payload(
+    string OrderNumber,
+    string Status,
+    OrderMoneyV1 Total,
+    Guid PaymentId,
+    DateTimeOffset ConfirmedAtUtc,
     long OrderVersion);

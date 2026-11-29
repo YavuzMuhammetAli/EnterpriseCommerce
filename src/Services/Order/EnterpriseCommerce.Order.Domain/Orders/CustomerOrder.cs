@@ -139,6 +139,9 @@ public sealed class CustomerOrder : IHasDomainEvents
 
     public OrderReservation Reservation { get; private set; }
 
+    /// <summary>The customer's payment request, once there is one (ADR-035 section 2).</summary>
+    public OrderPaymentRequest? Payment { get; private set; }
+
     public IReadOnlyList<IDomainEvent> DomainEvents => _domainEvents;
 
     public bool IsTerminal => Status is OrderStatus.CheckoutFailed or OrderStatus.Cancelled or OrderStatus.Expired;
@@ -229,7 +232,10 @@ public sealed class CustomerOrder : IHasDomainEvents
         return true;
     }
 
-    /// <summary>The customer's cancellation: only an order awaiting payment can be cancelled (ADR-031 section 8).</summary>
+    /// <summary>
+    /// The customer's cancellation: only an order awaiting payment can be cancelled (ADR-031 section 8), also while its
+    /// payment is in flight, but not once a payment success was accepted (ADR-035 section 7).
+    /// </summary>
     public CancelOutcome Cancel(DateTimeOffset now)
     {
         if (Status == OrderStatus.Cancelled)
@@ -237,7 +243,7 @@ public sealed class CustomerOrder : IHasDomainEvents
             return CancelOutcome.AlreadyCancelled;
         }
 
-        if (Status != OrderStatus.AwaitingPayment)
+        if (Status != OrderStatus.AwaitingPayment || Payment?.State == OrderPaymentState.Succeeded)
         {
             return CancelOutcome.NotCancellable;
         }
@@ -260,6 +266,105 @@ public sealed class CustomerOrder : IHasDomainEvents
 
         Close(OrderStatus.Expired, reason, now);
         _domainEvents.Add(new OrderExpired(Id, MerchantTenantId, OrderNumber, reason, Version, now));
+        return true;
+    }
+
+    /// <summary>
+    /// The customer's payment request (ADR-035 section 2): one per order, before <c>payBy</c> (the payment deadline
+    /// minus <paramref name="submissionMargin"/>). It is not a status change, but it increases <see cref="Version"/>, the
+    /// entity tag, because the representation changes.
+    /// </summary>
+    public PaymentRequestOutcome RequestPayment(string paymentMethod, TimeSpan submissionMargin, DateTimeOffset now)
+    {
+        Require(OrderPaymentRequest.IsValidPaymentMethod(paymentMethod), "A payment method is a synthetic token.");
+        if (Status != OrderStatus.AwaitingPayment || PaymentDueAt is not { } dueAt)
+        {
+            return PaymentRequestOutcome.NotPayable;
+        }
+
+        if (Payment is { } existing)
+        {
+            return existing.PaymentMethod == paymentMethod ? PaymentRequestOutcome.AlreadyRequested : PaymentRequestOutcome.DifferentMethod;
+        }
+
+        var payBy = dueAt - submissionMargin;
+        if (now >= payBy)
+        {
+            return PaymentRequestOutcome.WindowElapsed;
+        }
+
+        Payment = OrderPaymentRequest.Create(Id, paymentMethod, payBy, now);
+        Version++;
+        UpdatedAt = now;
+        return PaymentRequestOutcome.Requested;
+    }
+
+    /// <summary>Payment accepted the create; <c>false</c> when it names another payment than the one recorded.</summary>
+    public bool RecordPaymentAccepted(Guid paymentId, DateTimeOffset now) =>
+        Payment is { } payment && payment.RecordPayment(paymentId, now);
+
+    /// <summary>
+    /// A <c>PaymentSucceeded</c> for this order (ADR-035 section 4): accepted only while the order awaits payment, for
+    /// the requested payment, and for exactly the order's total. The order is not confirmed yet: its reservation must be
+    /// committed first.
+    /// </summary>
+    public bool AcceptPaymentSucceeded(Guid paymentId, decimal amount, string currency, DateTimeOffset now)
+    {
+        if (Status != OrderStatus.AwaitingPayment
+            || Payment is not { State: OrderPaymentState.Requested or OrderPaymentState.Accepted } payment
+            || amount != Total
+            || !string.Equals(currency, Currency, StringComparison.Ordinal)
+            || !payment.RecordPayment(paymentId, now))
+        {
+            return false;
+        }
+
+        payment.Succeed(now);
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>
+    /// A <c>PaymentFailed</c> for this order (ADR-035 section 4): a decline fails the checkout (<see cref="CheckoutFailureReason.PaymentDeclined"/>),
+    /// any other reason expires the order. <c>false</c> when it does not apply, and nothing changes.
+    /// </summary>
+    public bool FailPayment(Guid paymentId, bool declined, DateTimeOffset now)
+    {
+        if (Status != OrderStatus.AwaitingPayment
+            || Payment is not { State: OrderPaymentState.Requested or OrderPaymentState.Accepted } payment
+            || !payment.RecordPayment(paymentId, now))
+        {
+            return false;
+        }
+
+        payment.Fail(now);
+        if (!declined)
+        {
+            return Expire(OrderClosedReason.PaymentWindowElapsed, now);
+        }
+
+        FailureReason = CheckoutFailureReason.PaymentDeclined;
+        CartClaimActive = false;
+        ClosedAt = now;
+        Transition(OrderStatus.CheckoutFailed, nameof(CheckoutFailureReason.PaymentDeclined), now);
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="OrderStatus.AwaitingPayment"/> → <see cref="OrderStatus.Confirmed"/> (ADR-013 rule 4, ADR-035 section 5):
+    /// only with an accepted payment success and a committed reservation. <c>false</c> otherwise, and nothing changes.
+    /// </summary>
+    public bool Confirm(DateTimeOffset now)
+    {
+        if (Status != OrderStatus.AwaitingPayment
+            || Payment is not { State: OrderPaymentState.Succeeded, PaymentId: { } paymentId }
+            || Reservation.Status != ReservationState.Committed)
+        {
+            return false;
+        }
+
+        Transition(OrderStatus.Confirmed, null, now);
+        _domainEvents.Add(new OrderConfirmed(Id, MerchantTenantId, OrderNumber, Total, Currency, paymentId, Version, now));
         return true;
     }
 

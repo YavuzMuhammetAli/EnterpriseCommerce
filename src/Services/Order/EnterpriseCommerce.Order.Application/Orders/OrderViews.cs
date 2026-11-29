@@ -21,6 +21,9 @@ public sealed record OrderLineView(
 /// <summary>One entry of the status history.</summary>
 public sealed record OrderHistoryView(OrderStatus Status, string? Reason, DateTimeOffset At);
 
+/// <summary>The customer's payment request: its payment (once Payment created it) and its deadline. Nothing internal.</summary>
+public sealed record OrderPaymentView(Guid? PaymentId, DateTimeOffset RequestedAt, DateTimeOffset PayBy);
+
 /// <summary>An order with its lines and history, as its customer reads it. Nothing internal (saga, reservation) is in it.</summary>
 public sealed record OrderView(
     Guid Id,
@@ -35,6 +38,7 @@ public sealed record OrderView(
     decimal Subtotal,
     decimal Total,
     DateTimeOffset? PaymentDueAt,
+    OrderPaymentView? Payment,
     IReadOnlyList<OrderHistoryView> History,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
@@ -57,6 +61,7 @@ public sealed record OrderView(
             order.Subtotal,
             order.Total,
             order.PaymentDueAt,
+            order.Payment is { } payment ? new OrderPaymentView(payment.PaymentId, payment.RequestedAt, payment.PayBy) : null,
             [.. order.History.OrderBy(change => change.OrderVersion).Select(change => new OrderHistoryView(change.Status, change.Reason, change.At))],
             order.CreatedAt,
             order.UpdatedAt);

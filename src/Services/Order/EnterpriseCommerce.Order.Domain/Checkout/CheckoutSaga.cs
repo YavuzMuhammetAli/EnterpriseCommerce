@@ -14,6 +14,15 @@ public enum CheckoutSagaState
     /// <summary>Stock is reserved; a timer at the payment deadline. No remote step is due before it.</summary>
     AwaitingPayment,
 
+    /// <summary>The customer requested payment: creating it at Payment with the identical, persisted request (ADR-035 section 3).</summary>
+    RequestingPayment,
+
+    /// <summary>Payment accepted the request; a timer at the payment deadline while its result travels as an event.</summary>
+    AwaitingPaymentResult,
+
+    /// <summary>A matching payment succeeded: committing the reservation, then the order is confirmed.</summary>
+    CommittingReservation,
+
     /// <summary>Compensation: releasing the reservation of a cancelled or expired order.</summary>
     ReleasingReservation,
 
@@ -305,20 +314,209 @@ public sealed class CheckoutSaga
     }
 
     /// <summary>
-    /// The payment deadline of <see cref="CheckoutSagaState.AwaitingPayment"/>: Order's own clock closes the window at
-    /// once, so no payment is collected afterwards, and the release follows as compensation.
+    /// The payment deadline (<c>paymentDueAt</c> + <see cref="CheckoutPolicy.ExpiryGrace"/>) of
+    /// <see cref="CheckoutSagaState.AwaitingPayment"/>, <see cref="CheckoutSagaState.RequestingPayment"/> and
+    /// <see cref="CheckoutSagaState.AwaitingPaymentResult"/>: Order's own clock closes the window at once, so no payment is
+    /// collected afterwards (a late success is refunded by Payment), and the release follows as compensation. The two
+    /// waiting states are due exactly at the deadline; while a payment is requested the step is due for its retries, so
+    /// the deadline itself is checked.
     /// </summary>
-    public StepResult ClosePaymentWindow(CustomerOrder order, DateTimeOffset now)
+    public StepResult ClosePaymentWindow(CustomerOrder order, DateTimeOffset now, CheckoutPolicy policy)
     {
         Guard(order);
-        if (State != CheckoutSagaState.AwaitingPayment || !IsMainStepDue(now))
+        ArgumentNullException.ThrowIfNull(policy);
+        if (State is not (CheckoutSagaState.AwaitingPayment or CheckoutSagaState.RequestingPayment or CheckoutSagaState.AwaitingPaymentResult)
+            || !IsMainStepDue(now)
+            || (State == CheckoutSagaState.RequestingPayment && now < PaymentDeadline(order, policy)))
         {
             return StepResult.Skipped;
         }
 
+        var step = State.ToString();
         order.Expire(OrderClosedReason.PaymentWindowElapsed, now);
         MoveTo(CheckoutSagaState.ReleasingReservation, now, now);
-        return Recorded(nameof(CheckoutSagaState.AwaitingPayment), StepResult.Advanced, null, now);
+        return Recorded(step, StepResult.Advanced, null, now);
+    }
+
+    /// <summary>When Order closes the payment window: the reservation's expiry plus the grace.</summary>
+    public static DateTimeOffset PaymentDeadline(CustomerOrder order, CheckoutPolicy policy)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        ArgumentNullException.ThrowIfNull(policy);
+        return (order.PaymentDueAt ?? order.Reservation.ExpiresAt ?? order.CreatedAt) + policy.ExpiryGrace;
+    }
+
+    /// <summary>
+    /// The customer's payment request (ADR-035 section 2): the order records it, and the saga moves to
+    /// <see cref="CheckoutSagaState.RequestingPayment"/>, due at once and leased to the request when the lease is free, so
+    /// the request runs the step inline.
+    /// </summary>
+    public PaymentRequestOutcome RequestPayment(CustomerOrder order, string paymentMethod, TimeSpan submissionMargin, DateTimeOffset now, string leaseOwner, DateTimeOffset leaseExpiresAt)
+    {
+        Guard(order);
+        ArgumentException.ThrowIfNullOrWhiteSpace(leaseOwner);
+        if (State != CheckoutSagaState.AwaitingPayment && order.Payment is null)
+        {
+            // The order may await payment while its saga is stuck: no payment is started for an order Order cannot finish.
+            return PaymentRequestOutcome.NotPayable;
+        }
+
+        var outcome = order.RequestPayment(paymentMethod, submissionMargin, now);
+        if (outcome != PaymentRequestOutcome.Requested)
+        {
+            return outcome;
+        }
+
+        MoveTo(CheckoutSagaState.RequestingPayment, now, now);
+        if (LeaseOwner is null || LeaseExpiresAt is not { } expires || expires <= now)
+        {
+            LeaseOwner = leaseOwner;
+            LeaseExpiresAt = leaseExpiresAt;
+        }
+
+        Recorded("PaymentRequest", StepResult.Advanced, null, now);
+        return outcome;
+    }
+
+    /// <summary>The answer to the create-payment request of <see cref="CheckoutSagaState.RequestingPayment"/>.</summary>
+    public StepResult ApplyPaymentCreateOutcome(CustomerOrder order, PaymentCreateOutcome outcome, DateTimeOffset now, CheckoutPolicy policy, double jitter)
+    {
+        Guard(order);
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(policy);
+        if (State != CheckoutSagaState.RequestingPayment)
+        {
+            return StepResult.Skipped;
+        }
+
+        const string step = nameof(CheckoutSagaState.RequestingPayment);
+        var deadline = PaymentDeadline(order, policy);
+        switch (outcome)
+        {
+            case PaymentCreateOutcome.Accepted { PaymentId: var paymentId }:
+                if (!order.RecordPaymentAccepted(paymentId, now))
+                {
+                    return BecomeStuck(step, "payment-mismatch", now);
+                }
+
+                MoveTo(CheckoutSagaState.AwaitingPaymentResult, now, deadline);
+                return Recorded(step, StepResult.Advanced, null, now);
+
+            case PaymentCreateOutcome.Refused { Reason: var reason }:
+                // Nothing was created: the order cannot be paid any more, so it expires and its stock is released.
+                order.Expire(OrderClosedReason.PaymentWindowElapsed, now);
+                MoveTo(CheckoutSagaState.ReleasingReservation, now, now);
+                return Recorded(step, StepResult.Advanced, reason == PaymentRefusal.WindowElapsed ? "payment-window-elapsed" : "order-closed", now);
+
+            case PaymentCreateOutcome.Failed { Failure: var failure }:
+                if (failure.IsDefect)
+                {
+                    return BecomeStuck(step, failure.Category, now);
+                }
+
+                if (now >= deadline)
+                {
+                    order.Expire(OrderClosedReason.PaymentWindowElapsed, now);
+                    LastFailureCategory = failure.Category;
+                    MoveTo(CheckoutSagaState.ReleasingReservation, now, now);
+                    return Recorded(step, StepResult.Advanced, failure.Category, now);
+                }
+
+                var result = Retry(step, failure, now, policy, jitter);
+                if (NextAttemptAt is { } next && next > deadline)
+                {
+                    // A backoff never passes the deadline: the next attempt is at most at the deadline.
+                    NextAttemptAt = deadline;
+                    Touch(now);
+                }
+
+                return result;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(outcome));
+        }
+    }
+
+    /// <summary>
+    /// Payment's <c>PaymentSucceeded</c> (ADR-035 section 4). <c>false</c> when it changes nothing: the order or the saga
+    /// moved on, or the fact does not match the order (another payment, another amount). A late success never reopens an
+    /// order: Payment refunds it after the order's closure.
+    /// </summary>
+    public bool ApplyPaymentSucceeded(CustomerOrder order, Guid paymentId, decimal amount, string currency, DateTimeOffset now)
+    {
+        Guard(order);
+        if (State is not (CheckoutSagaState.RequestingPayment or CheckoutSagaState.AwaitingPaymentResult)
+            || !order.AcceptPaymentSucceeded(paymentId, amount, currency, now))
+        {
+            return false;
+        }
+
+        MoveTo(CheckoutSagaState.CommittingReservation, now, now);
+        Recorded("PaymentSucceeded", StepResult.Advanced, null, now);
+        return true;
+    }
+
+    /// <summary>
+    /// Payment's <c>PaymentFailed</c> (ADR-035 section 4): a decline fails the checkout, any other reason expires the
+    /// order, and the saga releases the reservation. <c>false</c> when it changes nothing.
+    /// </summary>
+    public bool ApplyPaymentFailed(CustomerOrder order, Guid paymentId, bool declined, DateTimeOffset now)
+    {
+        Guard(order);
+        if (State is not (CheckoutSagaState.RequestingPayment or CheckoutSagaState.AwaitingPaymentResult)
+            || !order.FailPayment(paymentId, declined, now))
+        {
+            return false;
+        }
+
+        MoveTo(CheckoutSagaState.ReleasingReservation, now, now);
+        Recorded("PaymentFailed", StepResult.Advanced, declined ? "payment-declined" : "payment-not-collected", now);
+        return true;
+    }
+
+    /// <summary>
+    /// The answer to the commit request of <see cref="CheckoutSagaState.CommittingReservation"/> (ADR-035 sections 3
+    /// and 5): committed confirms the order; an expired reservation expires it (Payment refunds on that event).
+    /// </summary>
+    public StepResult ApplyCommitOutcome(CustomerOrder order, CommitOutcome outcome, DateTimeOffset now, CheckoutPolicy policy, double jitter)
+    {
+        Guard(order);
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(policy);
+        if (State != CheckoutSagaState.CommittingReservation)
+        {
+            return StepResult.Skipped;
+        }
+
+        const string step = nameof(CheckoutSagaState.CommittingReservation);
+        switch (outcome)
+        {
+            case CommitOutcome.Committed { Version: var version }:
+                order.RecordReservationStatus(ReservationState.Committed, version, now);
+                if (!order.Confirm(now))
+                {
+                    return BecomeStuck(step, "confirmation-refused", now);
+                }
+
+                Complete(now);
+                return Recorded(step, StepResult.Advanced, null, now);
+
+            case CommitOutcome.Ended { Status: ReservationState.Expired }:
+                order.RecordReservationStatus(ReservationState.Expired, null, now);
+                order.Expire(OrderClosedReason.ReservationExpired, now);
+                Complete(now);
+                return Recorded(step, StepResult.Advanced, "reservation-expired", now);
+
+            case CommitOutcome.Ended { Status: var status }:
+                // Only Order releases its reservation, and it has not: a contract violation.
+                return BecomeStuck(step, $"reservation-{status.ToString().ToLowerInvariant()}", now);
+
+            case CommitOutcome.Failed { Failure: var failure }:
+                return failure.IsDefect ? BecomeStuck(step, failure.Category, now) : Retry(step, failure, now, policy, jitter);
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(outcome));
+        }
     }
 
     /// <summary>The answer to the release request of <see cref="CheckoutSagaState.ReleasingReservation"/>.</summary>
@@ -393,7 +591,8 @@ public sealed class CheckoutSaga
         var outcome = order.Cancel(now);
         if (outcome == CancelOutcome.Cancelled)
         {
-            // An order awaits payment only while the saga waits for its deadline.
+            // The saga waits for the deadline or a payment result (ADR-035 section 7); a payment in flight is refunded by
+            // Payment if it succeeds.
             MoveTo(CheckoutSagaState.ReleasingReservation, now, now);
             Recorded("Cancellation", StepResult.Advanced, null, now);
         }
@@ -417,7 +616,7 @@ public sealed class CheckoutSaga
         const string step = "ReservationExpired";
         switch (State)
         {
-            case CheckoutSagaState.AwaitingPayment:
+            case CheckoutSagaState.AwaitingPayment or CheckoutSagaState.RequestingPayment or CheckoutSagaState.AwaitingPaymentResult or CheckoutSagaState.CommittingReservation:
                 order.RecordReservationStatus(ReservationState.Expired, expired.Version, now);
                 order.Expire(OrderClosedReason.ReservationExpired, now);
                 Complete(now);

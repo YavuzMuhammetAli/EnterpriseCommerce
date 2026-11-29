@@ -19,6 +19,8 @@ public static class OrderMetrics
     private static readonly Counter<long> Compensations = Meter.CreateCounter<long>("order.compensations", description: "Reservation releases by outcome.");
     private static readonly Counter<long> Cancellations = Meter.CreateCounter<long>("order.cancellations", description: "Cancellation requests by outcome.");
     private static readonly Counter<long> ExpiredEvents = Meter.CreateCounter<long>("order.reservation_expired_events", description: "ReservationExpired facts applied, by effect.");
+    private static readonly Counter<long> PaymentRequests = Meter.CreateCounter<long>("order.payment_requests", description: "Customer payment requests by outcome.");
+    private static readonly Counter<long> PaymentResults = Meter.CreateCounter<long>("order.payment_results", description: "PaymentSucceeded and PaymentFailed facts applied, by fact and effect.");
     private static readonly Histogram<double> DependencyDuration = Meter.CreateHistogram<double>(
         "order.dependency.duration", unit: "ms", description: "Calls to Cart, Catalog and Inventory by dependency, operation and outcome.");
 
@@ -45,6 +47,11 @@ public static class OrderMetrics
     public static void RecordCancellation(string outcome) => Cancellations.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
 
     public static void RecordReservationExpired(string effect) => ExpiredEvents.Add(1, new KeyValuePair<string, object?>("effect", effect));
+
+    public static void RecordPaymentRequest(string outcome) => PaymentRequests.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public static void RecordPaymentResult(string fact, string effect) =>
+        PaymentResults.Add(1, new KeyValuePair<string, object?>("fact", fact), new KeyValuePair<string, object?>("effect", effect));
 
     public static void RecordDependency(string dependency, string operation, string outcome, TimeSpan elapsed) =>
         DependencyDuration.Record(

@@ -23,6 +23,17 @@ public sealed record OrderCancelled(
     int OrderVersion,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
+/// <summary>The checkout completed: a matching payment succeeded and the reservation is committed (ADR-035 section 5).</summary>
+public sealed record OrderConfirmed(
+    Guid OrderId,
+    Guid MerchantTenantId,
+    string OrderNumber,
+    decimal Total,
+    string Currency,
+    Guid PaymentId,
+    int OrderVersion,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
 /// <summary>The order's payment window ended, or its reservation expired, before a payment result.</summary>
 public sealed record OrderExpired(
     Guid OrderId,

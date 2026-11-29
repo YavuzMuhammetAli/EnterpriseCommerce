@@ -148,6 +148,7 @@ internal sealed class OrderWriteSession(OrderDbContext context, DateTimeOffset n
             .Include(o => o.Lines)
             .Include(o => o.History)
             .Include(o => o.Reservation).ThenInclude(r => r.Lines)
+            .Include(o => o.Payment)
             .AsSplitQuery()
             .SingleOrDefaultAsync(cancellationToken);
         if (order is null)
@@ -172,5 +173,6 @@ internal sealed class OrderWriteSession(OrderDbContext context, DateTimeOffset n
             .Include(o => o.Lines)
             .Include(o => o.History)
             .Include(o => o.Reservation).ThenInclude(r => r.Lines)
+            .Include(o => o.Payment)
             .AsSplitQuery();
 }

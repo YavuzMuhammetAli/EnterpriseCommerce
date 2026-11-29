@@ -46,6 +46,50 @@ public abstract record ReleaseOutcome
     public sealed record Failed(StepFailure Failure) : ReleaseOutcome;
 }
 
+/// <summary>The outcome of one commit request of the recorded reservation (ADR-035 section 3).</summary>
+public abstract record CommitOutcome
+{
+    private CommitOutcome()
+    {
+    }
+
+    /// <summary>Inventory answered <c>200</c>: the reservation is committed (now, or already).</summary>
+    public sealed record Committed(long Version) : CommitOutcome;
+
+    /// <summary>Inventory refused definitively: the reservation ended first (<c>409 reservation-expired</c> or <c>-released</c>).</summary>
+    public sealed record Ended(ReservationState Status) : CommitOutcome;
+
+    /// <summary>No definitive answer, or an answer the saga cannot accept.</summary>
+    public sealed record Failed(StepFailure Failure) : CommitOutcome;
+}
+
+/// <summary>Why Payment refused to create the order's payment: definitive, nothing was created.</summary>
+public enum PaymentRefusal
+{
+    /// <summary><c>409 payment-window-elapsed</c>: <c>payBy</c> passed on Payment's clock.</summary>
+    WindowElapsed,
+
+    /// <summary><c>409 order-closed</c>: Payment learned the order's closure first.</summary>
+    OrderClosed,
+}
+
+/// <summary>The outcome of one create-payment request (always the identical, persisted request).</summary>
+public abstract record PaymentCreateOutcome
+{
+    private PaymentCreateOutcome()
+    {
+    }
+
+    /// <summary>Payment answered with the payment (<c>201</c>, or <c>200</c> on a replay).</summary>
+    public sealed record Accepted(Guid PaymentId) : PaymentCreateOutcome;
+
+    /// <summary>Payment refused definitively; nothing was created.</summary>
+    public sealed record Refused(PaymentRefusal Reason) : PaymentCreateOutcome;
+
+    /// <summary>No definitive answer, or an answer the saga cannot accept.</summary>
+    public sealed record Failed(StepFailure Failure) : PaymentCreateOutcome;
+}
+
 /// <summary>The outcome of the cart completion (ADR-032 section 3): best effort, never compensated.</summary>
 public enum CartCompletionOutcome
 {

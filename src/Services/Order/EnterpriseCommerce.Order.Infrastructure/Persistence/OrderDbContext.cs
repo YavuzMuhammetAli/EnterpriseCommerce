@@ -43,6 +43,7 @@ internal sealed class OrderDbContext(
     public const string LineVariantIndex = "UX_OrderLines_OrderId_VariantId";
     public const string LineNumberIndex = "UX_OrderLines_OrderId_LineNumber";
     public const string ReservationIdIndex = "IX_OrderReservations_ReservationId";
+    public const string PaymentIdIndex = "UX_OrderPayments_PaymentId";
     public const string SagaDueIndex = "IX_CheckoutSagas_DueAt";
     public const string SagaStateIndex = "IX_CheckoutSagas_State";
     public const string AttemptOrderIndex = "IX_CheckoutSagaAttempts_OrderId";
@@ -129,6 +130,7 @@ internal sealed class OrderDbContext(
         MapLines(modelBuilder);
         MapHistory(modelBuilder);
         MapReservations(modelBuilder);
+        MapPaymentRequests(modelBuilder);
         MapSagas(modelBuilder);
         modelBuilder.MapOutboxMessages();
         modelBuilder.MapProcessedEvents();
@@ -192,6 +194,24 @@ internal sealed class OrderDbContext(
         order.HasMany(o => o.History).WithOne().HasForeignKey(change => change.OrderId).IsRequired().OnDelete(DeleteBehavior.Restrict);
         order.Navigation(o => o.History).UsePropertyAccessMode(PropertyAccessMode.Field);
         order.HasOne(o => o.Reservation).WithOne().HasForeignKey<OrderReservation>(reservation => reservation.OrderId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+        order.HasOne(o => o.Payment).WithOne().HasForeignKey<OrderPaymentRequest>(payment => payment.OrderId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+        order.Navigation(o => o.Payment).IsRequired(false);
+    }
+
+    private static void MapPaymentRequests(ModelBuilder modelBuilder)
+    {
+        var payment = modelBuilder.Entity<OrderPaymentRequest>();
+        payment.ToTable("OrderPayments", table =>
+        {
+            table.HasCheckConstraint("CK_OrderPayments_State", $"[State] IN ({InList<OrderPaymentState>()})");
+            table.HasCheckConstraint("CK_OrderPayments_PaymentMethod", "LEN([PaymentMethod]) > 0 AND [PaymentMethod] NOT LIKE '%[^a-z0-9-]%'");
+            table.HasCheckConstraint("CK_OrderPayments_Accepted", "[State] = 'Requested' OR [PaymentId] IS NOT NULL");
+        });
+        payment.HasKey(p => p.OrderId);
+        payment.Property(p => p.PaymentMethod).HasMaxLength(OrderPaymentRequest.MaxPaymentMethodLength).IsUnicode(false).IsRequired();
+        payment.Property(p => p.IdempotencyKey).HasMaxLength(100).IsUnicode(false).IsRequired();
+        payment.Property(p => p.State).HasConversion<string>().HasMaxLength(16).IsUnicode(false);
+        payment.HasIndex(p => p.PaymentId).IsUnique().HasFilter("[PaymentId] IS NOT NULL").HasDatabaseName(PaymentIdIndex);
     }
 
     private static void MapLines(ModelBuilder modelBuilder)

@@ -176,10 +176,10 @@ public sealed class CheckoutSagaTests
     public void TheDeadline_ClosesThePaymentWindowAtOnce_ThenReleasesAsCompensation()
     {
         var (order, saga, reservation) = Awaiting();
-        Assert.Equal(StepResult.Skipped, saga.ClosePaymentWindow(order, reservation.ExpiresAt));
+        Assert.Equal(StepResult.Skipped, saga.ClosePaymentWindow(order, reservation.ExpiresAt, Policy));
 
         var deadline = reservation.ExpiresAt + Policy.ExpiryGrace;
-        Assert.Equal(StepResult.Advanced, saga.ClosePaymentWindow(order, deadline));
+        Assert.Equal(StepResult.Advanced, saga.ClosePaymentWindow(order, deadline, Policy));
 
         Assert.Equal((OrderStatus.Expired, OrderClosedReason.PaymentWindowElapsed), (order.Status, order.ClosedReason));
         Assert.Equal((CheckoutSagaState.ReleasingReservation, deadline), (saga.State, saga.NextAttemptAt));
@@ -287,7 +287,7 @@ public sealed class CheckoutSagaTests
         saga.ApplyCartCompletion(CartCompletionOutcome.Answered, Now, Policy, 0.5);
         Assert.Equal(reservation.ExpiresAt + Policy.ExpiryGrace, saga.DueAt);
 
-        saga.ClosePaymentWindow(order, saga.NextAttemptAt!.Value);
+        saga.ClosePaymentWindow(order, saga.NextAttemptAt!.Value, Policy);
         saga.ApplyReleaseOutcome(order, new ReleaseOutcome.Ended(ReservationState.Released, 2), Now, Policy, 0.5);
         Assert.Null(saga.DueAt);
     }

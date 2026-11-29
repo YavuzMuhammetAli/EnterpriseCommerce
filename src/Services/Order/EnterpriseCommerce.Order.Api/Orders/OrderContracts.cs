@@ -10,6 +10,15 @@ namespace EnterpriseCommerce.Order.Api.Orders;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record CheckoutRequest(int? CartVersion);
 
+/// <summary>
+/// <c>POST /api/v1/orders/{orderId}/payment</c> (ORDER_API_CONTRACT.md section 6a): a synthetic payment method token
+/// only. No member names an amount, a status or a payment result, and card data is never accepted.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record PaymentRequestBody(string? PaymentMethod);
+
+internal sealed record OrderPaymentResponse(Guid? PaymentId, DateTimeOffset RequestedAt, DateTimeOffset PayBy);
+
 internal sealed record MoneyResponse(decimal Amount, string Currency);
 
 internal sealed record OptionResponse(string Key, string Value);
@@ -45,6 +54,7 @@ internal sealed record OrderResponse(
     MoneyResponse Subtotal,
     MoneyResponse Total,
     DateTimeOffset? PaymentDueAt,
+    OrderPaymentResponse? Payment,
     IReadOnlyList<OrderHistoryResponse> History,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
@@ -76,6 +86,7 @@ internal sealed record OrderResponse(
             new MoneyResponse(view.Subtotal, view.Currency),
             new MoneyResponse(view.Total, view.Currency),
             view.PaymentDueAt,
+            view.Payment is { } payment ? new OrderPaymentResponse(payment.PaymentId, payment.RequestedAt, payment.PayBy) : null,
             [.. view.History.Select(change => new OrderHistoryResponse(change.Status.ToString(), change.Reason, change.At))],
             view.CreatedAt,
             view.UpdatedAt);

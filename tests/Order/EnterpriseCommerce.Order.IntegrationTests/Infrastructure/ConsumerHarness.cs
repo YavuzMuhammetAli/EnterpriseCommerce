@@ -76,6 +76,9 @@ internal sealed class ConsumerHarness : IAsyncDisposable
             builder.UseSetting("Order:Consumer:MaxProcessingAttempts", "3");
             builder.UseSetting("Order:Consumer:RetryInitialBackoff", "00:00:00.050");
             builder.UseSetting("Order:Consumer:RetryMaxBackoff", "00:00:00.200");
+
+            // The second consumer reads payment.events by default: off unless a test configures it.
+            builder.UseSetting("Order:PaymentConsumer:Enabled", "false");
             builder.UseSetting("Serilog:MinimumLevel:Override:EnterpriseCommerce.BuildingBlocks.Messaging", "Debug");
             foreach (var (eventType, (supported, preferred)) in declarations ?? new Dictionary<string, (int[], int)>())
             {

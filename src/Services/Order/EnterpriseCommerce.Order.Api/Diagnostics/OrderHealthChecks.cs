@@ -20,8 +20,8 @@ namespace EnterpriseCommerce.Order.Api.Diagnostics;
 /// outages itself (ADR-031 section 7, ADR-033 section 6).</item>
 /// <item><c>/health/outbox</c>: the integration event relay (ADR-023 section 6). Never part of readiness: a Kafka outage
 /// never takes the API out of rotation.</item>
-/// <item><c>/health/consumer</c>: the <c>order.inventory-reservations</c> consumer (ADR-033 section 4). Never part of
-/// readiness: the saga reconciles expiry by its own deadline.</item>
+/// <item><c>/health/consumer</c>: the <c>order.inventory-reservations</c> and <c>order.payments</c> consumers (ADR-033
+/// section 4, ADR-036 section 5). Never part of readiness: the saga ends every order by its own deadline.</item>
 /// <item><c>/health/checkout</c>: the saga backlog (ADR-031 section 6): stuck sagas, steps in progress for too long, a
 /// failing or silent worker. Never part of readiness.</item>
 /// </list>
@@ -36,6 +36,8 @@ internal static class OrderHealthChecks
             .AddCheck<OutboxHealthCheck>("outbox", failureStatus: HealthStatus.Degraded, tags: [OrderInfrastructureHealth.OutboxTag], timeout: OrderInfrastructureHealth.CheckTimeout)
             .Add(InboxServiceCollectionExtensions.ConsumerHealthCheck(
                 OrderConsumer.Profile, "consumer", HealthStatus.Degraded, [OrderInfrastructureHealth.ConsumerTag], OrderInfrastructureHealth.CheckTimeout))
+            .Add(InboxServiceCollectionExtensions.ConsumerHealthCheck(
+                OrderPaymentConsumer.Profile, "payment-consumer", HealthStatus.Degraded, [OrderInfrastructureHealth.ConsumerTag], OrderInfrastructureHealth.CheckTimeout))
             .AddCheck<CheckoutHealthCheck>("checkout", failureStatus: HealthStatus.Degraded, tags: [OrderInfrastructureHealth.CheckoutTag], timeout: OrderInfrastructureHealth.CheckTimeout);
         return services;
     }

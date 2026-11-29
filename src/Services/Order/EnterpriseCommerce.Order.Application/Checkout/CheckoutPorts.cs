@@ -90,4 +90,33 @@ public interface IInventoryReservationClient
         CancellationToken cancellationToken);
 
     Task<ReleaseOutcome> ReleaseAsync(Guid tenantId, Guid reservationId, string correlationId, CancellationToken cancellationToken);
+
+    /// <summary>Commits the recorded reservation after a payment success (ADR-035 section 3): an idempotent transition.</summary>
+    Task<CommitOutcome> CommitAsync(Guid tenantId, Guid reservationId, string correlationId, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// What Order asks Payment to collect (PAYMENT_API_CONTRACT.md section 3, ADR-035 section 3): the order's own total,
+/// its tenant and number, the payer, the deadline and the synthetic method, sent identically on every retry.
+/// </summary>
+public sealed record PaymentCreateRequest(
+    Guid OrderId,
+    Guid TenantId,
+    string OrderNumber,
+    string CustomerSubject,
+    decimal Amount,
+    string Currency,
+    DateTimeOffset PayBy,
+    string PaymentMethod,
+    string IdempotencyKey,
+    string CorrelationId);
+
+/// <summary>
+/// Payment's internal payment creation, called with the <c>svc-order</c> service client (scope
+/// <c>svc.payment.payments</c>). Idempotent by its key and identical request; the client classifies every answer, so the
+/// saga never interprets a lost answer.
+/// </summary>
+public interface IPaymentClient
+{
+    Task<PaymentCreateOutcome> CreateAsync(PaymentCreateRequest request, CancellationToken cancellationToken);
 }

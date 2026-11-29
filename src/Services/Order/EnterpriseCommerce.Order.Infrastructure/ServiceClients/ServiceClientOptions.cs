@@ -34,7 +34,7 @@ internal sealed class ServiceClientOptions
         {
             if (!isDevelopment)
             {
-                yield return $"{SectionName} is required: Order calls Cart and Inventory as a service client.";
+                yield return $"{SectionName} is required: Order calls Cart, Inventory and Payment as a service client.";
             }
 
             yield break;
@@ -125,6 +125,17 @@ internal sealed class InventoryEndpointOptions : ServiceEndpointOptions
 
     /// <summary>The scope of Inventory's reservation API.</summary>
     public const string Scope = "svc.inventory.reservations";
+
+    protected override string SectionName => Section;
+}
+
+/// <summary>Payment's internal payment creation (PAYMENT_API_CONTRACT.md section 3, ADR-035). Section <c>Order:Payment</c>.</summary>
+internal sealed class PaymentEndpointOptions : ServiceEndpointOptions
+{
+    public const string Section = "Order:Payment";
+
+    /// <summary>The scope of Payment's internal payment API.</summary>
+    public const string Scope = "svc.payment.payments";
 
     protected override string SectionName => Section;
 }

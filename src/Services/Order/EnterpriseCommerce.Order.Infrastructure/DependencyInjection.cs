@@ -72,13 +72,19 @@ public static class DependencyInjection
         services.AddInboxEventHandler<OrderDbContext, ReservationExpiredHandler>(OrderConsumer.Profile);
         services.AddSqlServerInboxConsumer<OrderDbContext>(configuration, OrderConsumer.Profile);
 
+        // The second consumer (ADR-036 section 5): Payment's results. Without a broker in Development it is disabled; the
+        // payment deadline still ends every order.
+        services.AddInboxEventHandler<OrderDbContext, PaymentSucceededHandler>(OrderPaymentConsumer.Profile);
+        services.AddInboxEventHandler<OrderDbContext, PaymentFailedHandler>(OrderPaymentConsumer.Profile);
+        services.AddSqlServerInboxConsumer<OrderDbContext>(configuration, OrderPaymentConsumer.Profile);
+
         AddServiceClients(services, configuration);
         return services;
     }
 
     /// <summary>
-    /// The <c>svc-order</c> client and the services it calls: Cart's checkout hand-off (ADR-032) and Inventory's
-    /// reservations, both with a service token, and Catalog's anonymous public read. Outside Development every address
+    /// The <c>svc-order</c> client and the services it calls: Cart's checkout hand-off (ADR-032), Inventory's
+    /// reservations and Payment's payment creation (ADR-035), with a service token, and Catalog's anonymous public read. Outside Development every address
     /// and the client are required; in Development an unconfigured call fails closed (a checkout answers 503, or the saga
     /// retries).
     /// </summary>
@@ -93,6 +99,7 @@ public static class DependencyInjection
             .ValidateOnStart();
         AddEndpointOptions<CartEndpointOptions>(services, configuration, CartEndpointOptions.Section);
         AddEndpointOptions<InventoryEndpointOptions>(services, configuration, InventoryEndpointOptions.Section);
+        AddEndpointOptions<PaymentEndpointOptions>(services, configuration, PaymentEndpointOptions.Section);
         AddEndpointOptions<CatalogEndpointOptions>(services, configuration, CatalogEndpointOptions.Section, options => options.MaxResponseBytes is >= 64 * 1024 and <= 8 * 1024 * 1024);
 
         services.AddSingleton<OrderServiceTokenProvider>();
@@ -102,6 +109,8 @@ public static class DependencyInjection
             client.Timeout = provider.GetRequiredService<IOptions<CartEndpointOptions>>().Value.Timeout);
         services.AddHttpClient<IInventoryReservationClient, InventoryReservationClient>((provider, client) =>
             client.Timeout = provider.GetRequiredService<IOptions<InventoryEndpointOptions>>().Value.Timeout);
+        services.AddHttpClient<IPaymentClient, PaymentClient>((provider, client) =>
+            client.Timeout = provider.GetRequiredService<IOptions<PaymentEndpointOptions>>().Value.Timeout);
         services.AddHttpClient<ICatalogProductReader, CatalogProductReader>((provider, client) =>
         {
             var options = provider.GetRequiredService<IOptions<CatalogEndpointOptions>>().Value;

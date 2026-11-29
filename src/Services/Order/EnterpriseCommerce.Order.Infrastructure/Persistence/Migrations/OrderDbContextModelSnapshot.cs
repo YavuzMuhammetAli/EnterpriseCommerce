@@ -224,9 +224,9 @@ namespace EnterpriseCommerce.Order.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_CheckoutSagas_Completed", "[State] <> 'Completed' OR ([CompletedAt] IS NOT NULL AND [NextAttemptAt] IS NULL)");
 
-                            t.HasCheckConstraint("CK_CheckoutSagas_State", "[State] IN ('ReservingStock', 'ResolvingUnconfirmedReservation', 'AwaitingPayment', 'ReleasingReservation', 'Completed', 'Stuck')");
+                            t.HasCheckConstraint("CK_CheckoutSagas_State", "[State] IN ('ReservingStock', 'ResolvingUnconfirmedReservation', 'AwaitingPayment', 'RequestingPayment', 'AwaitingPaymentResult', 'CommittingReservation', 'ReleasingReservation', 'Completed', 'Stuck')");
 
-                            t.HasCheckConstraint("CK_CheckoutSagas_StuckInState", "[StuckInState] IS NULL OR [StuckInState] IN ('ReservingStock', 'ResolvingUnconfirmedReservation', 'AwaitingPayment', 'ReleasingReservation', 'Completed', 'Stuck')");
+                            t.HasCheckConstraint("CK_CheckoutSagas_StuckInState", "[StuckInState] IS NULL OR [StuckInState] IN ('ReservingStock', 'ResolvingUnconfirmedReservation', 'AwaitingPayment', 'RequestingPayment', 'AwaitingPaymentResult', 'CommittingReservation', 'ReleasingReservation', 'Completed', 'Stuck')");
                         });
                 });
 
@@ -399,7 +399,7 @@ namespace EnterpriseCommerce.Order.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Orders_FailedHasReason", "[Status] <> 'CheckoutFailed' OR ([FailureReason] IS NOT NULL AND [CartClaimActive] = 0 AND [ClosedAt] IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_Orders_FailureReason", "[FailureReason] IS NULL OR [FailureReason] IN ('InsufficientStock', 'ItemNotStocked', 'InventoryUnavailable', 'ReservationExpired')");
+                            t.HasCheckConstraint("CK_Orders_FailureReason", "[FailureReason] IS NULL OR [FailureReason] IN ('InsufficientStock', 'ItemNotStocked', 'InventoryUnavailable', 'ReservationExpired', 'PaymentDeclined')");
 
                             t.HasCheckConstraint("CK_Orders_Fingerprint", "DATALENGTH([RequestFingerprint]) = 32");
 
@@ -409,7 +409,7 @@ namespace EnterpriseCommerce.Order.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Orders_ReasonMatchesStatus", "([FailureReason] IS NULL OR [Status] = 'CheckoutFailed') AND ([ClosedReason] IS NULL OR [Status] IN ('Cancelled', 'Expired'))");
 
-                            t.HasCheckConstraint("CK_Orders_Status", "[Status] IN ('Pending', 'AwaitingPayment', 'CheckoutFailed', 'Cancelled', 'Expired')");
+                            t.HasCheckConstraint("CK_Orders_Status", "[Status] IN ('Pending', 'AwaitingPayment', 'CheckoutFailed', 'Cancelled', 'Expired', 'Confirmed')");
 
                             t.HasCheckConstraint("CK_Orders_Totals", "[Subtotal] > 0 AND [Subtotal] <= 4950000000000 AND [Total] = [Subtotal]");
 
@@ -503,6 +503,58 @@ namespace EnterpriseCommerce.Order.Infrastructure.Persistence.Migrations
                         });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Order.Domain.Orders.OrderPaymentRequest", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTimeOffset>("PayBy")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("OrderId");
+
+                    b.HasIndex("PaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OrderPayments_PaymentId")
+                        .HasFilter("[PaymentId] IS NOT NULL");
+
+                    b.ToTable("OrderPayments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderPayments_Accepted", "[State] = 'Requested' OR [PaymentId] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_OrderPayments_PaymentMethod", "LEN([PaymentMethod]) > 0 AND [PaymentMethod] NOT LIKE '%[^a-z0-9-]%'");
+
+                            t.HasCheckConstraint("CK_OrderPayments_State", "[State] IN ('Requested', 'Accepted', 'Succeeded', 'Failed')");
+                        });
                 });
 
             modelBuilder.Entity("EnterpriseCommerce.Order.Domain.Orders.OrderReservation", b =>
@@ -609,7 +661,7 @@ namespace EnterpriseCommerce.Order.Infrastructure.Persistence.Migrations
                         {
                             t.HasTrigger("TR_OrderStatusChanges_AppendOnly");
 
-                            t.HasCheckConstraint("CK_OrderStatusChanges_Status", "[Status] IN ('Pending', 'AwaitingPayment', 'CheckoutFailed', 'Cancelled', 'Expired')");
+                            t.HasCheckConstraint("CK_OrderStatusChanges_Status", "[Status] IN ('Pending', 'AwaitingPayment', 'CheckoutFailed', 'Cancelled', 'Expired', 'Confirmed')");
                         });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
@@ -639,6 +691,15 @@ namespace EnterpriseCommerce.Order.Infrastructure.Persistence.Migrations
                         .WithMany("Lines")
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Order.Domain.Orders.OrderPaymentRequest", b =>
+                {
+                    b.HasOne("EnterpriseCommerce.Order.Domain.Orders.CustomerOrder", null)
+                        .WithOne("Payment")
+                        .HasForeignKey("EnterpriseCommerce.Order.Domain.Orders.OrderPaymentRequest", "OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -674,6 +735,8 @@ namespace EnterpriseCommerce.Order.Infrastructure.Persistence.Migrations
                     b.Navigation("History");
 
                     b.Navigation("Lines");
+
+                    b.Navigation("Payment");
 
                     b.Navigation("Reservation")
                         .IsRequired();

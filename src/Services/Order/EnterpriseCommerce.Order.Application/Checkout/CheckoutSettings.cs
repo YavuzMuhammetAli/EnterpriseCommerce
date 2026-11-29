@@ -35,6 +35,13 @@ public sealed class CheckoutSettings
     /// <summary>Attempts of the best-effort cart completion.</summary>
     public int CartCompletionMaxAttempts { get; set; } = 5;
 
+    /// <summary>
+    /// How long before the payment deadline no charge may start (ADR-035 section 2): <c>payBy</c> = <c>paymentDueAt</c>
+    /// minus this margin, which leaves time for the result to arrive and the reservation to be committed. 0 to 10 minutes,
+    /// and shorter than the payment window.
+    /// </summary>
+    public TimeSpan PaymentSubmissionMargin { get; set; } = TimeSpan.FromMinutes(2);
+
     /// <summary>The lifetime in whole seconds, as the reservation request sends it.</summary>
     public int ReservationLifetimeSeconds => (int)PaymentWindow.TotalSeconds;
 
@@ -58,6 +65,11 @@ public sealed class CheckoutSettings
         if (CatalogParallelism is < 1 or > 8)
         {
             yield return $"{SectionName}:CatalogParallelism must be 1 to 8.";
+        }
+
+        if (PaymentSubmissionMargin < TimeSpan.Zero || PaymentSubmissionMargin > TimeSpan.FromMinutes(10) || PaymentSubmissionMargin >= PaymentWindow)
+        {
+            yield return $"{SectionName}:PaymentSubmissionMargin must be 0 to 10 minutes, and shorter than the payment window.";
         }
 
         foreach (var problem in Policy().Validate())

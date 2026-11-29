@@ -10,9 +10,9 @@ namespace EnterpriseCommerce.Order.UnitTests.Infrastructure;
 /// </summary>
 internal static class EventSchemas
 {
-    /// <summary>The Order event types and their payload schemas (ADR-033 section 1), all version 1.</summary>
+    /// <summary>The Order event types and their payload schemas (ADR-033 section 1, ADR-036 section 3), all version 1.</summary>
     public static readonly IReadOnlyList<string> EventTypes =
-        ["OrderAwaitingPayment", "OrderCancelled", "OrderExpired"];
+        ["OrderAwaitingPayment", "OrderCancelled", "OrderExpired", "OrderConfirmed"];
 
     private static readonly Lazy<string> SchemaRoot = new(() =>
     {

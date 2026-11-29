@@ -33,6 +33,7 @@ internal static class OrderEndpoints
         orders.MapGet("/", ListAsync);
         orders.MapGet("/{orderId:guid}", GetAsync);
         orders.MapPost("/{orderId:guid}/cancel", CancelAsync);
+        orders.MapPost("/{orderId:guid}/payment", RequestPaymentAsync);
         return endpoints;
     }
 
@@ -109,6 +110,28 @@ internal static class OrderEndpoints
             CancelStatus.NotCancellable => Problems.Problem(
                 StatusCodes.Status409Conflict, "order-not-cancellable", "This order cannot be cancelled in its current status.",
                 ("status", result.CurrentStatus?.ToString())),
+            _ => throw new InvalidOperationException($"No answer is defined for {result.Status}."),
+        };
+    }
+
+    private static async Task<IResult> RequestPaymentAsync(HttpContext httpContext, Guid orderId, [FromBody] PaymentRequestBody request, RequestPaymentHandler handler)
+    {
+        var result = await handler.RequestAsync(Subject(httpContext), orderId, request.PaymentMethod, Correlation(httpContext), httpContext.RequestAborted);
+        return result.Status switch
+        {
+            RequestPaymentStatus.Requested => Results.Accepted(Location(result.Order!), Body(httpContext, result.Order!)),
+            RequestPaymentStatus.Invalid => Problems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["paymentMethod"] = ["The payment method is a synthetic token: 1 to 64 of a-z, 0-9 and '-'. Card data is never accepted."],
+            }),
+            RequestPaymentStatus.NotFound => NotFound(),
+            RequestPaymentStatus.NotPayable => Problems.Problem(
+                StatusCodes.Status409Conflict, "order-not-payable", "This order cannot be paid in its current status.",
+                ("status", result.CurrentStatus?.ToString())),
+            RequestPaymentStatus.DifferentMethod => Problems.Problem(
+                StatusCodes.Status409Conflict, "payment-already-requested", "A payment was already requested for this order with another payment method."),
+            RequestPaymentStatus.WindowElapsed => Problems.Problem(
+                StatusCodes.Status409Conflict, "payment-window-elapsed", "The payment window of this order has passed."),
             _ => throw new InvalidOperationException($"No answer is defined for {result.Status}."),
         };
     }

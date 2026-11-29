@@ -18,12 +18,15 @@ public sealed class StubServices : HttpMessageHandler
     public static readonly Uri CartAddress = new("https://cart.test/");
     public static readonly Uri CatalogAddress = new("https://catalog.test/");
     public static readonly Uri InventoryAddress = new("https://inventory.test/");
+    public static readonly Uri PaymentAddress = new("https://payment.test/");
 
     public StubCart Cart { get; } = new();
 
     public StubCatalog Catalog { get; } = new();
 
     public StubInventory Inventory { get; } = new();
+
+    public StubPayment Payment { get; } = new();
 
     /// <summary>The correlation IDs every stub received, in order.</summary>
     public ConcurrentQueue<(string Host, string? CorrelationId, bool Authenticated)> Requests { get; } = new();
@@ -44,6 +47,7 @@ public sealed class StubServices : HttpMessageHandler
             "cart.test" => await Cart.HandleAsync(request, body, cancellationToken),
             "catalog.test" => await Catalog.HandleAsync(request, cancellationToken),
             "inventory.test" => await Inventory.HandleAsync(request, body, cancellationToken),
+            "payment.test" => await Payment.HandleAsync(request, body, cancellationToken),
             _ => new HttpResponseMessage(HttpStatusCode.BadGateway),
         };
     }
@@ -313,8 +317,14 @@ public sealed class StubInventory
     private readonly Dictionary<Guid, Reservation> _byId = [];
     private readonly ConcurrentQueue<StubFailure> _createFailures = new();
     private readonly ConcurrentQueue<StubFailure> _releaseFailures = new();
+    private readonly ConcurrentQueue<StubFailure> _commitFailures = new();
     private int _creates;
     private int _releases;
+    private int _commits;
+
+    public int Commits => Volatile.Read(ref _commits);
+
+    public void FailNextCommit(StubFailure failure) => _commitFailures.Enqueue(failure);
 
     public int Creates => Volatile.Read(ref _creates);
 
@@ -393,8 +403,24 @@ public sealed class StubInventory
             return Create(tenantId, key, body!);
         }
 
-        Interlocked.Increment(ref _releases);
         var reservationId = Guid.Parse(segments[6]);
+        if (segments[7] == "commit")
+        {
+            Interlocked.Increment(ref _commits);
+            if (_commitFailures.TryDequeue(out var commitFailure))
+            {
+                if (commitFailure.Fault == StubFault.TimeoutAfterApply)
+                {
+                    Commit(tenantId, reservationId);
+                }
+
+                return await StubCart.Fail(commitFailure, cancellationToken);
+            }
+
+            return Commit(tenantId, reservationId);
+        }
+
+        Interlocked.Increment(ref _releases);
         if (_releaseFailures.TryDequeue(out var releaseFailure))
         {
             if (releaseFailure.Fault == StubFault.TimeoutAfterApply)
@@ -461,12 +487,57 @@ public sealed class StubInventory
                 return StubServices.Problem(HttpStatusCode.NotFound, TypeBase + "reservation-not-found");
             }
 
+            if (reservation.Status == "Committed")
+            {
+                return StubServices.Problem(HttpStatusCode.Conflict, TypeBase + "reservation-committed");
+            }
+
             if (reservation.Status == "Active")
             {
                 End(reservation, reservation.ExpiresAt <= DateTimeOffset.UtcNow ? "Expired" : "Released");
             }
 
             return StubServices.Json(HttpStatusCode.OK, reservation.ToJson(tenantId));
+        }
+    }
+
+    /// <summary>INVENTORY_API_CONTRACT.md section 7.3: the units leave stock; a repeat is unchanged; an ended reservation is refused.</summary>
+    private HttpResponseMessage Commit(Guid tenantId, Guid reservationId)
+    {
+        lock (_lock)
+        {
+            if (!_byId.TryGetValue(reservationId, out var reservation) || reservation.Tenant != tenantId)
+            {
+                return StubServices.Problem(HttpStatusCode.NotFound, TypeBase + "reservation-not-found");
+            }
+
+            if (reservation.Status == "Active" && reservation.ExpiresAt <= DateTimeOffset.UtcNow)
+            {
+                End(reservation, "Expired");
+            }
+
+            switch (reservation.Status)
+            {
+                case "Active":
+                    reservation.Status = "Committed";
+                    reservation.Version = 2;
+                    return StubServices.Json(HttpStatusCode.OK, reservation.ToJson(tenantId));
+                case "Committed":
+                    return StubServices.Json(HttpStatusCode.OK, reservation.ToJson(tenantId));
+                case "Released":
+                    return StubServices.Problem(HttpStatusCode.Conflict, TypeBase + "reservation-released");
+                default:
+                    return StubServices.Problem(HttpStatusCode.Conflict, TypeBase + "reservation-expired");
+            }
+        }
+    }
+
+    /// <summary>The status of a reservation, or <c>null</c>.</summary>
+    public string? StatusOf(Guid reservationId)
+    {
+        lock (_lock)
+        {
+            return _byId.TryGetValue(reservationId, out var reservation) ? reservation.Status : null;
         }
     }
 
@@ -516,4 +587,98 @@ public sealed class StubInventory
             ["version"] = Version,
         };
     }
+}
+
+/// <summary>
+/// Payment's internal payment creation (PAYMENT_API_CONTRACT.md section 3), pinned against the real Payment service by
+/// its own suite and by the end-to-end tests: idempotent per key and body, one payment per order, and definitive refusals
+/// on demand. It never charges anything: results reach Order as events, which the tests publish or apply.
+/// </summary>
+public sealed class StubPayment
+{
+    private const string TypeBase = "https://errors.enterprisecommerce.example/payment/";
+    private readonly Lock _lock = new();
+    private readonly Dictionary<string, (string Body, Guid PaymentId, Guid OrderId)> _byKey = [];
+    private readonly Dictionary<Guid, Guid> _byOrder = [];
+    private readonly ConcurrentQueue<StubFailure> _failures = new();
+    private readonly ConcurrentQueue<string> _refusals = new();
+    private int _creates;
+
+    public int Creates => Volatile.Read(ref _creates);
+
+    /// <summary>Every create body received, in order.</summary>
+    public ConcurrentQueue<JsonDocument> Bodies { get; } = new();
+
+    public void FailNextCreate(StubFailure failure) => _failures.Enqueue(failure);
+
+    /// <summary>Refuses the next create with a <c>409</c> of this code (<c>payment-window-elapsed</c>, <c>order-closed</c>).</summary>
+    public void RefuseNextCreate(string code) => _refusals.Enqueue(code);
+
+    public Guid? PaymentOf(Guid orderId)
+    {
+        lock (_lock)
+        {
+            return _byOrder.TryGetValue(orderId, out var id) ? id : null;
+        }
+    }
+
+    internal async Task<HttpResponseMessage> HandleAsync(HttpRequestMessage request, string? body, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _creates);
+        Bodies.Enqueue(JsonDocument.Parse(body!));
+        var key = request.Headers.GetValues("Idempotency-Key").Single();
+        if (_refusals.TryDequeue(out var code))
+        {
+            return StubServices.Problem(HttpStatusCode.Conflict, TypeBase + code);
+        }
+
+        if (_failures.TryDequeue(out var failure))
+        {
+            if (failure.Fault == StubFault.TimeoutAfterApply)
+            {
+                Create(key, body!);
+            }
+
+            return await StubCart.Fail(failure, cancellationToken);
+        }
+
+        return Create(key, body!);
+    }
+
+    private HttpResponseMessage Create(string key, string body)
+    {
+        using var json = JsonDocument.Parse(body);
+        var orderId = json.RootElement.GetProperty("orderId").GetGuid();
+        lock (_lock)
+        {
+            if (_byKey.TryGetValue(key, out var existing))
+            {
+                return existing.Body == body
+                    ? StubServices.Json(HttpStatusCode.OK, Answer(existing.PaymentId, orderId))
+                    : StubServices.Problem(HttpStatusCode.UnprocessableEntity, TypeBase + "idempotency-key-reused");
+            }
+
+            if (_byOrder.TryGetValue(orderId, out var other))
+            {
+                return StubServices.Problem(HttpStatusCode.Conflict, TypeBase + "payment-exists", ("paymentId", JsonValue.Create(other)));
+            }
+
+            var paymentId = Guid.CreateVersion7();
+            _byKey[key] = (body, paymentId, orderId);
+            _byOrder[orderId] = paymentId;
+            return StubServices.Json(HttpStatusCode.Created, Answer(paymentId, orderId));
+        }
+    }
+
+    private static JsonObject Answer(Guid paymentId, Guid orderId) => new()
+    {
+        ["id"] = paymentId,
+        ["orderId"] = orderId,
+        ["orderNumber"] = "EC-0000000001",
+        ["version"] = 2,
+        ["status"] = "Processing",
+        ["failureReason"] = null,
+        ["amount"] = new JsonObject { ["amount"] = 1, ["currency"] = "EUR" },
+        ["refund"] = null,
+    };
 }

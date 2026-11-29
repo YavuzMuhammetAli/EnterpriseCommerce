@@ -16,6 +16,7 @@ internal sealed class OrderQueries(OrderDbContext context) : IOrderQueries
             var order = await context.Orders.AsNoTracking()
                 .Include(o => o.Lines)
                 .Include(o => o.History)
+                .Include(o => o.Payment)
                 .AsSplitQuery()
                 .SingleOrDefaultAsync(o => o.Id == orderId && o.CustomerSubject == customerSubject, cancellationToken);
             return order is null ? null : OrderView.Of(order);
@@ -27,6 +28,7 @@ internal sealed class OrderQueries(OrderDbContext context) : IOrderQueries
             var order = await context.Orders.AsNoTracking()
                 .Include(o => o.Lines)
                 .Include(o => o.History)
+                .Include(o => o.Payment)
                 .AsSplitQuery()
                 .SingleOrDefaultAsync(o => o.CustomerSubject == customerSubject && o.IdempotencyKey == idempotencyKey, cancellationToken);
             return order is null ? null : new IdempotentCheckout(OrderView.Of(order), order.RequestFingerprint);

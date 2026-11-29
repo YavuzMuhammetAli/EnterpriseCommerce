@@ -95,9 +95,9 @@ internal sealed class SagaClaimStore(IServiceScopeFactory scopes)
 
     private const string BacklogSql = """
         SELECT
-            COUNT_BIG(CASE WHEN [State] IN ('ReservingStock', 'ResolvingUnconfirmedReservation', 'ReleasingReservation') THEN 1 END),
+            COUNT_BIG(CASE WHEN [State] IN ('ReservingStock', 'ResolvingUnconfirmedReservation', 'RequestingPayment', 'CommittingReservation', 'ReleasingReservation') THEN 1 END),
             COUNT_BIG(CASE WHEN [State] = 'Stuck' THEN 1 END),
-            COALESCE(DATEDIFF_BIG(millisecond, MIN(CASE WHEN [State] IN ('ReservingStock', 'ResolvingUnconfirmedReservation', 'ReleasingReservation') THEN [StepStartedAt] END), TODATETIMEOFFSET(SYSUTCDATETIME(), 0)), 0)
+            COALESCE(DATEDIFF_BIG(millisecond, MIN(CASE WHEN [State] IN ('ReservingStock', 'ResolvingUnconfirmedReservation', 'RequestingPayment', 'CommittingReservation', 'ReleasingReservation') THEN [StepStartedAt] END), TODATETIMEOFFSET(SYSUTCDATETIME(), 0)), 0)
         FROM [CheckoutSagas]
         WHERE [CompletedAt] IS NULL;
         """;

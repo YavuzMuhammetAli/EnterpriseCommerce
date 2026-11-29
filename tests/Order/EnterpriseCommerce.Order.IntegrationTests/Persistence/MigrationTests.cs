@@ -15,7 +15,7 @@ namespace EnterpriseCommerce.Order.IntegrationTests.Persistence;
 public sealed class MigrationTests(SqlServerTestDatabase database) : IClassFixture<SqlServerTestDatabase>
 {
     private static readonly string[] Tables =
-        ["Orders", "OrderLines", "OrderStatusChanges", "OrderReservations", "OrderReservationLines", "CheckoutSagas", "CheckoutSagaAttempts", "OutboxMessages", "ProcessedEvents"];
+        ["Orders", "OrderLines", "OrderStatusChanges", "OrderReservations", "OrderReservationLines", "CheckoutSagas", "CheckoutSagaAttempts", "OrderPayments", "OutboxMessages", "ProcessedEvents"];
 
     [Fact]
     public async Task FromAnEmptyDatabase_TheMigrationAppliesTheModel_WithNoPendingChanges()
@@ -25,7 +25,7 @@ public sealed class MigrationTests(SqlServerTestDatabase database) : IClassFixtu
 
         var applied = await context.Database.GetAppliedMigrationsAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(["InitialOrderSchema", "InboxProcessedEvents"], applied.Select(name => name[(name.IndexOf('_') + 1)..]));
+        Assert.Equal(["InitialOrderSchema", "InboxProcessedEvents", "PaymentAndConfirmation"], applied.Select(name => name[(name.IndexOf('_') + 1)..]));
         Assert.Empty(await context.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken));
         Assert.False(context.Database.HasPendingModelChanges());
     }
@@ -39,6 +39,7 @@ public sealed class MigrationTests(SqlServerTestDatabase database) : IClassFixtu
         Assert.Equal(
             "CK_CheckoutSagaAttempts_Result,CK_CheckoutSagas_Attempts,CK_CheckoutSagas_CartCompletion,CK_CheckoutSagas_Completed,CK_CheckoutSagas_State,CK_CheckoutSagas_StuckInState,"
             + "CK_OrderLines_Currency,CK_OrderLines_LineNumber,CK_OrderLines_LineTotal,CK_OrderLines_Name,CK_OrderLines_Quantity,CK_OrderLines_Sku,CK_OrderLines_UnitPrice,"
+            + "CK_OrderPayments_Accepted,CK_OrderPayments_PaymentMethod,CK_OrderPayments_State,"
             + "CK_OrderReservationLines_Quantity,CK_OrderReservations_Lifetime,CK_OrderReservations_Recorded,CK_OrderReservations_Status,"
             + "CK_Orders_CartVersion,CK_Orders_ClosedReason,CK_Orders_Currency,CK_Orders_CustomerSubject,CK_Orders_FailedHasReason,CK_Orders_FailureReason,CK_Orders_Fingerprint,"
             + "CK_Orders_LineCount,CK_Orders_OrderNumber,CK_Orders_ReasonMatchesStatus,CK_Orders_Status,CK_Orders_Totals,CK_Orders_Version,"
@@ -47,7 +48,7 @@ public sealed class MigrationTests(SqlServerTestDatabase database) : IClassFixtu
 
         var unique = await database.ScalarAsync<string>("SELECT STRING_AGG(i.name, ',') WITHIN GROUP (ORDER BY i.name) FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id WHERE t.is_ms_shipped = 0 AND i.is_unique = 1 AND i.is_primary_key = 0");
         Assert.Equal(
-            $"{OrderDbContext.LineNumberIndex},{OrderDbContext.LineVariantIndex},{OrderDbContext.CartClaimIndex},{OrderDbContext.IdempotencyIndex},{OrderDbContext.OrderNumberIndex},UX_OutboxMessages_EventId_EventVersion",
+            $"{OrderDbContext.LineNumberIndex},{OrderDbContext.LineVariantIndex},{OrderDbContext.PaymentIdIndex},{OrderDbContext.CartClaimIndex},{OrderDbContext.IdempotencyIndex},{OrderDbContext.OrderNumberIndex},UX_OutboxMessages_EventId_EventVersion",
             unique);
 
         Assert.Equal(
@@ -91,7 +92,8 @@ public sealed class MigrationTests(SqlServerTestDatabase database) : IClassFixtu
         {
             $"UPDATE Orders SET Total = Subtotal + 1 WHERE Id = '{orderId}'",
             $"UPDATE Orders SET Currency = 'JPY' WHERE Id = '{orderId}'",
-            $"UPDATE Orders SET Status = 'Confirmed' WHERE Id = '{orderId}'",
+            $"UPDATE Orders SET Status = 'Shipped' WHERE Id = '{orderId}'",
+            $"UPDATE Orders SET FailureReason = 'PaymentDeclined' WHERE Id = '{orderId}'",
             $"UPDATE Orders SET Status = 'CheckoutFailed' WHERE Id = '{orderId}'",
             $"UPDATE Orders SET ClosedReason = 'CustomerRequested' WHERE Id = '{orderId}'",
             $"UPDATE CheckoutSagas SET State = 'Completed' WHERE OrderId = '{orderId}'",

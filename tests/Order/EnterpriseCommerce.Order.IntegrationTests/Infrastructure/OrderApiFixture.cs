@@ -69,6 +69,8 @@ public class OrderApiFixture : IAsyncLifetime
             builder.UseSetting("Order:Catalog:Timeout", "00:00:01");
             builder.UseSetting("Order:Inventory:BaseAddress", StubServices.InventoryAddress.AbsoluteUri);
             builder.UseSetting("Order:Inventory:Timeout", "00:00:01");
+            builder.UseSetting("Order:Payment:BaseAddress", StubServices.PaymentAddress.AbsoluteUri);
+            builder.UseSetting("Order:Payment:Timeout", "00:00:01");
             builder.UseSetting("Order:Saga:Enabled", "false");
             builder.UseSetting("Order:Checkout:InitialBackoff", "00:00:00.010");
             builder.UseSetting("Order:Checkout:MaxBackoff", "00:00:00.050");

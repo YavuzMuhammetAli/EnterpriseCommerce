@@ -26,6 +26,7 @@ public sealed partial class CheckoutStepRunner(
     IOrderWriteGate gate,
     ICartCheckoutClient cart,
     IInventoryReservationClient inventory,
+    IPaymentClient payment,
     CheckoutSettings settings,
     ILogger<CheckoutStepRunner> logger) : ICheckoutStepRunner
 {
@@ -96,10 +97,34 @@ public sealed partial class CheckoutStepRunner(
                     saga.ApplyResolution(order, created, released, now, policy, Random.Shared.NextDouble()), cancellationToken);
             }
 
-            case CheckoutSagaState.AwaitingPayment:
+            case CheckoutSagaState.AwaitingPayment or CheckoutSagaState.AwaitingPaymentResult:
                 // Local: Order's own clock closes the payment window; the release follows in the next iteration.
-                return await ApplyAsync(plan.OrderId, leaseOwner, nameof(CheckoutSagaState.AwaitingPayment), (order, saga, now) =>
-                    saga.ClosePaymentWindow(order, now), cancellationToken);
+                return await ApplyAsync(plan.OrderId, leaseOwner, plan.State.ToString(), (order, saga, now) =>
+                    saga.ClosePaymentWindow(order, now, policy), cancellationToken);
+
+            case CheckoutSagaState.RequestingPayment:
+            {
+                if (plan.PastPaymentDeadline)
+                {
+                    return await ApplyAsync(plan.OrderId, leaseOwner, nameof(CheckoutSagaState.RequestingPayment), (order, saga, now) =>
+                        saga.ClosePaymentWindow(order, now, policy), cancellationToken);
+                }
+
+                var outcome = plan.Payment is { } request
+                    ? await payment.CreateAsync(request, cancellationToken)
+                    : new PaymentCreateOutcome.Failed(StepFailure.Defect("payment-request-unknown"));
+                return await ApplyAsync(plan.OrderId, leaseOwner, nameof(CheckoutSagaState.RequestingPayment), (order, saga, now) =>
+                    saga.ApplyPaymentCreateOutcome(order, outcome, now, policy, Random.Shared.NextDouble()), cancellationToken);
+            }
+
+            case CheckoutSagaState.CommittingReservation:
+            {
+                var outcome = plan.ReservationId is { } reservationId
+                    ? await inventory.CommitAsync(plan.TenantId, reservationId, plan.CorrelationId, cancellationToken)
+                    : new CommitOutcome.Failed(StepFailure.Defect("reservation-unknown"));
+                return await ApplyAsync(plan.OrderId, leaseOwner, nameof(CheckoutSagaState.CommittingReservation), (order, saga, now) =>
+                    saga.ApplyCommitOutcome(order, outcome, now, policy, Random.Shared.NextDouble()), cancellationToken);
+            }
 
             case CheckoutSagaState.ReleasingReservation:
             {
@@ -142,7 +167,13 @@ public sealed partial class CheckoutStepRunner(
                 order.Reservation.Reference,
                 order.Reservation.ExpiresInSeconds,
                 order.Reservation.ReservationId,
-                [.. order.Lines.OrderBy(line => line.LineNumber).Select(line => new ReservationRequestLine(line.VariantId, line.Quantity))]));
+                [.. order.Lines.OrderBy(line => line.LineNumber).Select(line => new ReservationRequestLine(line.VariantId, line.Quantity))],
+                order.Payment is { } request
+                    ? new PaymentCreateRequest(
+                        order.Id, order.MerchantTenantId, order.OrderNumber, order.CustomerSubject, order.Total, order.Currency,
+                        request.PayBy, request.PaymentMethod, request.IdempotencyKey, order.CorrelationId)
+                    : null,
+                session.Now >= CheckoutSaga.PaymentDeadline(order, settings.Policy())));
         }, cancellationToken);
 
     /// <summary>
@@ -203,7 +234,9 @@ public sealed partial class CheckoutStepRunner(
         string Reference,
         int ExpiresInSeconds,
         Guid? ReservationId,
-        IReadOnlyList<ReservationRequestLine> Lines);
+        IReadOnlyList<ReservationRequestLine> Lines,
+        PaymentCreateRequest? Payment,
+        bool PastPaymentDeadline);
 
     [LoggerMessage(EventId = 5140, Level = LogLevel.Warning, Message = "A saga step of order {OrderId} failed; the worker resumes it after its lease")]
     private static partial void LogStepFailed(ILogger logger, Exception exception, Guid orderId);

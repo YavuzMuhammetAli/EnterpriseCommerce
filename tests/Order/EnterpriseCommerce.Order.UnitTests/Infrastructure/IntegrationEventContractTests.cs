@@ -104,9 +104,12 @@ public sealed class IntegrationEventContractTests
         var sample = EventSchemas.ReadText(EventSchemas.SampleFile(eventType));
         EventSchemas.AssertValid(sample);
 
-        var reserialized = eventType == "OrderAwaitingPayment"
-            ? IntegrationEventSerializer.Serialize(JsonSerializer.Deserialize<IntegrationEventEnvelope<OrderAwaitingPaymentV1Payload>>(sample, IntegrationEventSerializer.Options)!)
-            : IntegrationEventSerializer.Serialize(JsonSerializer.Deserialize<IntegrationEventEnvelope<OrderClosedV1Payload>>(sample, IntegrationEventSerializer.Options)!);
+        var reserialized = eventType switch
+        {
+            "OrderAwaitingPayment" => IntegrationEventSerializer.Serialize(JsonSerializer.Deserialize<IntegrationEventEnvelope<OrderAwaitingPaymentV1Payload>>(sample, IntegrationEventSerializer.Options)!),
+            "OrderConfirmed" => IntegrationEventSerializer.Serialize(JsonSerializer.Deserialize<IntegrationEventEnvelope<OrderConfirmedV1Payload>>(sample, IntegrationEventSerializer.Options)!),
+            _ => IntegrationEventSerializer.Serialize(JsonSerializer.Deserialize<IntegrationEventEnvelope<OrderClosedV1Payload>>(sample, IntegrationEventSerializer.Options)!),
+        };
 
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(sample), JsonNode.Parse(reserialized)), reserialized);
     }
@@ -121,6 +124,7 @@ public sealed class IntegrationEventContractTests
         {
             "OrderCancelled" => saga.Cancel(order, Now) == CancelOutcome.Cancelled,
             "OrderExpired" => saga.ApplyReservationExpired(order, reservation with { Status = ReservationState.Expired, Version = 2 }, Now),
+            "OrderConfirmed" => Confirm(order, saga),
             _ => true,
         };
 
@@ -135,7 +139,41 @@ public sealed class IntegrationEventContractTests
         { EventSchemas.PayloadSchemaFile("OrderAwaitingPayment"), typeof(OrderAwaitingPaymentV1Payload) },
         { EventSchemas.PayloadSchemaFile("OrderCancelled"), typeof(OrderClosedV1Payload) },
         { EventSchemas.PayloadSchemaFile("OrderExpired"), typeof(OrderClosedV1Payload) },
+        { EventSchemas.PayloadSchemaFile("OrderConfirmed"), typeof(OrderConfirmedV1Payload) },
     };
+
+    [Fact]
+    public void AConfirmation_MapsToOrderConfirmed_WithThePaymentAndTheTotal()
+    {
+        var (order, saga, _) = OrderFixtures.Awaiting();
+        order.ClearDomainEvents();
+        Assert.True(Confirm(order, saga));
+
+        var row = Assert.Single(Map(order));
+
+        Assert.Equal(("OrderConfirmed", Merchant.ToString("D")), (row.EventType, row.MessageKey));
+        using var envelope = JsonDocument.Parse(row.Envelope);
+        var payload = envelope.RootElement.GetProperty("payload");
+        Assert.Equal(("Confirmed", 59.97m, "EUR", ConfirmedPayment.ToString("D")), (
+            payload.GetProperty("status").GetString(),
+            payload.GetProperty("total").GetProperty("amount").GetDecimal(),
+            payload.GetProperty("total").GetProperty("currency").GetString(),
+            payload.GetProperty("paymentId").GetString()));
+        Assert.Equal(order.Version, payload.GetProperty("orderVersion").GetInt64());
+        Assert.DoesNotContain("sim-approve", row.Envelope, StringComparison.Ordinal);
+        Assert.DoesNotContain(Customer, row.Envelope, StringComparison.Ordinal);
+        EventSchemas.AssertValid(row.Envelope);
+    }
+
+    private static readonly Guid ConfirmedPayment = Guid.Parse("019ad2a0-1a2b-7c3d-8e4f-5a6b7c8d9e0f");
+
+    private static bool Confirm(CustomerOrder order, Order.Domain.Checkout.CheckoutSaga saga)
+    {
+        saga.RequestPayment(order, "sim-approve", TimeSpan.FromMinutes(2), Now, Lease, Now.AddMinutes(1));
+        saga.ApplyPaymentCreateOutcome(order, new Order.Domain.Checkout.PaymentCreateOutcome.Accepted(ConfirmedPayment), Now, OrderFixtures.Policy, 0.5);
+        saga.ApplyPaymentSucceeded(order, ConfirmedPayment, order.Total, order.Currency, Now);
+        return saga.ApplyCommitOutcome(order, new Order.Domain.Checkout.CommitOutcome.Committed(2), Now, OrderFixtures.Policy, 0.5) == Order.Domain.Checkout.StepResult.Advanced;
+    }
 
     [Theory]
     [MemberData(nameof(ContractTypes))]
