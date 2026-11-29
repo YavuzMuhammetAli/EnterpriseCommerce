@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Options;
 
 namespace EnterpriseCommerce.BuildingBlocks.Messaging.Consumption;
 
@@ -117,7 +116,7 @@ public sealed class InboxConsumerMetrics
 /// The consumer's health check (ADR-033 section 4): <c>Degraded</c> when an enabled consumer is not running, has not
 /// polled within <see cref="InboxConsumerOptions.StaleAfter"/>, or is retrying a message. Never part of readiness.
 /// </summary>
-public sealed class InboxConsumerHealthCheck(InboxConsumerState state, IOptions<InboxConsumerOptions> options, TimeProvider time) : IHealthCheck
+public sealed class InboxConsumerHealthCheck(InboxConsumerState state, InboxConsumerOptions options, TimeProvider time) : IHealthCheck
 {
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
@@ -130,7 +129,7 @@ public sealed class InboxConsumerHealthCheck(InboxConsumerState state, IOptions<
         var now = time.GetUtcNow();
         var problem =
             !current.Running ? "The consumer is not running."
-            : current.LastPollAt is not { } polled || now - polled > options.Value.StaleAfter ? "The consumer has not polled recently."
+            : current.LastPollAt is not { } polled || now - polled > options.StaleAfter ? "The consumer has not polled recently."
             : current.RetryingUntil is { } until && until > now ? "The consumer is retrying a message."
             : null;
         return Task.FromResult(problem is null ? HealthCheckResult.Healthy() : HealthCheckResult.Degraded(problem));

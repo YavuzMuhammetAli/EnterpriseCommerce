@@ -32,7 +32,7 @@ namespace EnterpriseCommerce.BuildingBlocks.Messaging.Consumption;
 /// </para>
 /// </remarks>
 public sealed partial class KafkaInboxConsumer<TContext>(
-    IOptions<InboxConsumerOptions> options,
+    InboxConsumerOptions options,
     IOptions<KafkaOptions> kafka,
     InboxConsumerProfile profile,
     IEnumerable<IIntegrationEventHandler<TContext>> handlers,
@@ -51,7 +51,7 @@ public sealed partial class KafkaInboxConsumer<TContext>(
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _metrics.Observe(state);
-        var settings = options.Value;
+        var settings = options;
         if (!settings.Enabled || !kafka.Value.IsConfigured)
         {
             state.Disabled();
@@ -65,6 +65,8 @@ public sealed partial class KafkaInboxConsumer<TContext>(
 
     private async Task RunAsync(InboxConsumerOptions settings, CancellationToken stoppingToken)
     {
+        // A service may run several consumers (ADR-036 section 4): every log event names its group.
+        using var scope = logger.BeginScope(new Dictionary<string, object> { ["ConsumerGroup"] = settings.GroupId });
         var declarations = Declarations(settings);
         using var consumer = new ConsumerBuilder<byte[]?, byte[]>(ConsumerConfig(settings))
             .SetErrorHandler((_, error) => LogBrokerError(logger, error.Code.ToString(), error.IsFatal))

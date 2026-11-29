@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using EnterpriseCommerce.BuildingBlocks.Messaging.Consumption;
+using EnterpriseCommerce.Order.Infrastructure.Messaging;
 using EnterpriseCommerce.Order.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -96,7 +97,7 @@ internal sealed class ConsumerHarness : IAsyncDisposable
                 services.AddSingleton<ILogEventSink>(logs);
                 foreach (var handler in handlers ?? [])
                 {
-                    services.AddSingleton(handler);
+                    services.AddKeyedSingleton(OrderConsumer.Profile.Key, handler);
                 }
             });
         });

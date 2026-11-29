@@ -29,6 +29,12 @@ public sealed partial record InboxConsumerProfile
     /// <summary>The document that lists the allowed settings, named in startup validation errors.</summary>
     public required string SettingsReference { get; init; }
 
+    /// <summary>
+    /// The key of this consumer's registrations (options name, keyed services): its settings section, unique within a
+    /// service (ADR-036 section 4).
+    /// </summary>
+    public string Key => ConsumerSection;
+
     public IEnumerable<string> Validate()
     {
         if (string.IsNullOrWhiteSpace(ConsumerSection) || string.IsNullOrWhiteSpace(KafkaSection) || ConsumerSection == KafkaSection)

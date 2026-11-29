@@ -2,6 +2,7 @@ using EnterpriseCommerce.BuildingBlocks.Messaging;
 using EnterpriseCommerce.BuildingBlocks.Messaging.Consumption;
 using EnterpriseCommerce.Order.Infrastructure;
 using EnterpriseCommerce.Order.Infrastructure.Checkout;
+using EnterpriseCommerce.Order.Infrastructure.Messaging;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -33,7 +34,8 @@ internal static class OrderHealthChecks
             .AddCheck<OrderDatabaseHealthCheck>(
                 "order-database", failureStatus: HealthStatus.Unhealthy, tags: [OrderInfrastructureHealth.ReadyTag], timeout: OrderInfrastructureHealth.CheckTimeout)
             .AddCheck<OutboxHealthCheck>("outbox", failureStatus: HealthStatus.Degraded, tags: [OrderInfrastructureHealth.OutboxTag], timeout: OrderInfrastructureHealth.CheckTimeout)
-            .AddCheck<InboxConsumerHealthCheck>("consumer", failureStatus: HealthStatus.Degraded, tags: [OrderInfrastructureHealth.ConsumerTag], timeout: OrderInfrastructureHealth.CheckTimeout)
+            .Add(InboxServiceCollectionExtensions.ConsumerHealthCheck(
+                OrderConsumer.Profile, "consumer", HealthStatus.Degraded, [OrderInfrastructureHealth.ConsumerTag], OrderInfrastructureHealth.CheckTimeout))
             .AddCheck<CheckoutHealthCheck>("checkout", failureStatus: HealthStatus.Degraded, tags: [OrderInfrastructureHealth.CheckoutTag], timeout: OrderInfrastructureHealth.CheckTimeout);
         return services;
     }
