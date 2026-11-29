@@ -159,6 +159,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EnterpriseCommerce.Payment.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EnterpriseCommerce.Payment.IntegrationTests", "tests\Payment\EnterpriseCommerce.Payment.IntegrationTests\EnterpriseCommerce.Payment.IntegrationTests.csproj", "{D7C75ACA-A4CC-4EAF-997C-D5F493D28B3A}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "EndToEnd", "EndToEnd", "{1D4FD284-5CB4-2C98-E939-893B3B442FD3}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EnterpriseCommerce.Checkout.EndToEndTests", "tests\EndToEnd\EnterpriseCommerce.Checkout.EndToEndTests\EnterpriseCommerce.Checkout.EndToEndTests.csproj", "{DF44F998-A9F5-4430-ACBD-F6159B709C76}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -817,6 +821,18 @@ Global
 		{D7C75ACA-A4CC-4EAF-997C-D5F493D28B3A}.Release|x64.Build.0 = Release|Any CPU
 		{D7C75ACA-A4CC-4EAF-997C-D5F493D28B3A}.Release|x86.ActiveCfg = Release|Any CPU
 		{D7C75ACA-A4CC-4EAF-997C-D5F493D28B3A}.Release|x86.Build.0 = Release|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Debug|x64.Build.0 = Debug|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Debug|x86.Build.0 = Debug|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Release|x64.ActiveCfg = Release|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Release|x64.Build.0 = Release|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Release|x86.ActiveCfg = Release|Any CPU
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -898,5 +914,7 @@ Global
 		{B7EE82CF-805A-C1B2-5DB7-B308AD7340B4} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{96C6CBC2-D957-4591-85D1-468A2E41A882} = {B7EE82CF-805A-C1B2-5DB7-B308AD7340B4}
 		{D7C75ACA-A4CC-4EAF-997C-D5F493D28B3A} = {B7EE82CF-805A-C1B2-5DB7-B308AD7340B4}
+		{1D4FD284-5CB4-2C98-E939-893B3B442FD3} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{DF44F998-A9F5-4430-ACBD-F6159B709C76} = {1D4FD284-5CB4-2C98-E939-893B3B442FD3}
 	EndGlobalSection
 EndGlobal
