@@ -120,8 +120,8 @@ Every suite ran in the `mcr.microsoft.com/dotnet/sdk:10.0.301` container on the 
 
 | Suite | Passed | Failed | Skipped |
 |---|---|---|---|
-| `Payment.UnitTests` | 151 | 0 | 0 |
-| `Payment.IntegrationTests` | 68 | 0 | 8 (opt-in measurements) |
+| `Payment.UnitTests` | 152 | 0 | 0 |
+| `Payment.IntegrationTests` | 75 | 0 | 8 (opt-in measurements) |
 | `Checkout.EndToEndTests` | 12 | 0 | 1 (opt-in measurement) |
 | `Order.UnitTests` | 191 | 0 | 0 |
 | `Order.IntegrationTests` | 146 | 0 | 7 (opt-in measurements) |
@@ -135,6 +135,7 @@ Every suite ran in the `mcr.microsoft.com/dotnet/sdk:10.0.301` container on the 
 - **Domain:** every pair of the transition table; every path of the aggregate (send, decline, pending, timeout, unavailable, not-found before and after `payBy` and the settle time, lost answers, closures in every status, refunds with lost answers and failures, the bounded reconciliation, contract violations, the requeue, duplicate answers); money and reference validation; Order's saga decisions for payment, commit, deadline, cancellation and late facts.
 - **SQL Server:** migrations up and down, the append-only trigger, the check constraints as backstops, unique keys; 20 concurrent duplicates of one key (one payment, one charge), 10 concurrent keys for one order (one winner), 15 rounds of the create-closure race, disjoint claims by two workers, a runner without the lease changing nothing, a crash after the send reconciled without a second charge, a host restart.
 - **Kafka:** the relay's publication with correlation and key; the consumer applying a closure delivered three times once; dead-lettering of a schema-invalid payload; unsupported versions and types acknowledged without a record; Order's existing consumer acceptance tests C1 to C6 unchanged.
+- **Order outcomes at Payment** (`OrderOutcomeTests`, and one Kafka test of the real consumer): `OrderConfirmed` keeps a success `Succeeded` with no refund operation, ledger entry or due work, also when duplicated or redelivered; `OrderCancelled` and `OrderExpired` after a success start exactly one refund each; a stale closure of either kind after the confirmation is recorded with no effect. The first applied order outcome is final (`OrderPayment.RecordOrderClosed` and `RecordOrderConfirmed` apply only while `OrderOutcome` is `Pending`); a mutation that let a closure override a confirmation failed five of these tests. These tests were added after the three full runs of section 6.1, and the Payment, end-to-end and architecture suites were rerun with them.
 - **End to end, the 16 required scenarios** in 12 tests: success and confirmation; decline; timeout then success; timeout then decline; duplicate and concurrent payment requests; duplicate provider success and replayed events; success after expiry (refunded); refund success; refund failure and retry; reservation expiry during payment; cancellation during payment; Payment restart during an active payment; concurrent attempts for one order; an out-of-order event; duplicate and replayed Kafka events; recovery of a payment stopped for an operator by the runbook requeue.
 
 ### 6.1 Full regression

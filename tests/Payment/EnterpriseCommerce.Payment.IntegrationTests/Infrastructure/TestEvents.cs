@@ -40,7 +40,7 @@ internal static class TestEvents
         }, eventId);
 
     /// <summary><c>OrderConfirmed</c> v1.</summary>
-    public static JsonObject Confirmed(Guid orderId, Guid paymentId, Guid? tenantId = null, decimal amount = 59.97m) =>
+    public static JsonObject Confirmed(Guid orderId, Guid paymentId, Guid? tenantId = null, decimal amount = 59.97m, Guid? eventId = null) =>
         Envelope("OrderConfirmed", 1, [1], orderId, tenantId ?? Merchant, new JsonObject
         {
             ["orderNumber"] = "EC-0000000042",
@@ -49,7 +49,7 @@ internal static class TestEvents
             ["paymentId"] = paymentId.ToString("D"),
             ["confirmedAtUtc"] = Utc(DateTimeOffset.UtcNow),
             ["orderVersion"] = 4,
-        });
+        }, eventId);
 
     /// <summary>The routing headers every producer adds (ADR-023 section 4).</summary>
     public static Dictionary<string, string> Headers(JsonObject envelope) => new()

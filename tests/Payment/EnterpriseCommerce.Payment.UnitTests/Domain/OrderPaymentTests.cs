@@ -435,6 +435,26 @@ public sealed class OrderPaymentTests
     }
 
     [Fact]
+    public void AConfirmedPayment_KeepsItsSuccess_ThroughAnyLaterOrderFact_AndHasNoWorkLeft()
+    {
+        var payment = Sent(Charged);
+        Assert.True(payment.RecordOrderConfirmed(Now.AddSeconds(1)));
+        var version = payment.Version;
+        var history = payment.History.Count;
+
+        // A duplicate confirmation and stale closures of either kind, in any number: none applies.
+        Assert.False(payment.RecordOrderConfirmed(Now.AddSeconds(2)));
+        Assert.False(payment.RecordOrderClosed(Now.AddSeconds(3), Policy));
+        Assert.False(payment.RecordOrderClosed(Now.AddSeconds(4), Policy));
+
+        Assert.Equal((PaymentStatus.Succeeded, OrderOutcome.Confirmed), (payment.Status, payment.OrderOutcome));
+        Assert.Equal((version, history), (payment.Version, payment.History.Count));
+        Assert.Null(payment.CurrentRefund);
+        Assert.DoesNotContain(payment.Operations, operation => operation.Kind == OperationKind.Refund);
+        Assert.Equal(PaymentAction.None, payment.Plan(Now.AddDays(2)).Action);
+    }
+
+    [Fact]
     public void ARepeatedClosure_ChangesNothing()
     {
         var payment = Refunding();

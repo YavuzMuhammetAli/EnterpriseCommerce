@@ -79,6 +79,52 @@ public sealed class PaymentKafkaTests(PaymentApiFixture fixture) : IClassFixture
     }
 
     [Fact]
+    public async Task TheConsumer_KeepsAConfirmedPaymentSucceeded_ThroughADuplicateConfirmationAndStaleClosures()
+    {
+        fixture.RequireAvailable();
+        KafkaTestEnvironment.RequireAvailable();
+        await using var events = await KafkaTestEnvironment.CreateTopicAsync("payment-events");
+        await using var source = await KafkaTestEnvironment.CreateTopicAsync("order-events");
+        await using var deadLetters = await KafkaTestEnvironment.CreateTopicAsync("payment-orders-dlt");
+        await using var factory = Host(events, source, deadLetters);
+        _ = factory.Services;
+        var body = PaymentApiFixture.NewRequest(PaymentApiFixture.NewCustomer());
+        var orderId = (Guid)body["orderId"]!;
+        using var created = await fixture.CreateAsync(body, factory: factory);
+        var id = (await PaymentApiFixture.ReadAsync(created)).GetProperty("id").GetGuid();
+        Assert.Equal("Succeeded", await fixture.StatusAsync(id));
+
+        // One partition (the merchant's key), in this order: the confirmation twice, then stale closures of both kinds,
+        // then an unrelated closure that marks the end of the sequence.
+        var confirmation = TestEvents.Confirmed(orderId, id);
+        var staleClosures = new[] { TestEvents.Closed("OrderCancelled", orderId), TestEvents.Closed("OrderExpired", orderId) };
+        var marker = TestEvents.Closed("OrderCancelled", Guid.CreateVersion7());
+        foreach (var message in new[] { confirmation, confirmation, staleClosures[0], staleClosures[1], marker })
+        {
+            await source.PublishAsync(TestEvents.Merchant.ToString("D"), message.ToJsonString(), TestEvents.Headers(message));
+        }
+
+        await Eventually.TrueAsync(
+            async () => await fixture.Database.ScalarAsync<int>("SELECT COUNT(*) FROM OrderClosures WHERE EventId = @id", ("@id", Guid.Parse(marker["eventId"]!.GetValue<string>()))) == 1,
+            Deadline,
+            "the consumer moved past the whole sequence");
+        await fixture.SettleAsync(id);
+
+        var row = await fixture.PaymentRowAsync(id);
+        Assert.Equal(("Succeeded", "Confirmed"), ((string)row["Status"]!, (string)row["OrderOutcome"]!));
+        Assert.Equal(["Charge"], (await fixture.OperationsAsync(id)).Select(operation => (string)operation["Kind"]!));
+        Assert.Equal(["Charge"], (await fixture.LedgerAsync(id)).Select(entry => (string)entry["Kind"]!));
+        Assert.Equal(["Initiated", "Succeeded"], (await fixture.TransitionsAsync(id)).Select(transition => (string)transition["ToStatus"]!));
+        Assert.Equal(1, await fixture.Database.ScalarAsync<int>("SELECT COUNT(*) FROM ProcessedEvents WHERE EventId = @id", ("@id", Guid.Parse(confirmation["eventId"]!.GetValue<string>()))));
+        Assert.Empty(await fixture.Database.RowsAsync("SELECT * FROM OrderClosures WHERE OrderId = @order", ("@order", orderId)));
+        foreach (var stale in staleClosures)
+        {
+            // Consumed and recorded, never dead-lettered or retried: a valid fact whose effect is none.
+            Assert.Equal(1, await fixture.Database.ScalarAsync<int>("SELECT COUNT(*) FROM ProcessedEvents WHERE EventId = @id", ("@id", Guid.Parse(stale["eventId"]!.GetValue<string>()))));
+        }
+    }
+
+    [Fact]
     public async Task MalformedAndUnsupportedMessages_FollowTheConsumerRules()
     {
         fixture.RequireAvailable();
