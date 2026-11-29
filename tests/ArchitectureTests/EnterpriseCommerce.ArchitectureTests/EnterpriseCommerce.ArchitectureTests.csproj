@@ -39,6 +39,10 @@
     <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Application\EnterpriseCommerce.Order.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Domain\EnterpriseCommerce.Order.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Infrastructure\EnterpriseCommerce.Order.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Payment\EnterpriseCommerce.Payment.Api\EnterpriseCommerce.Payment.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Payment\EnterpriseCommerce.Payment.Application\EnterpriseCommerce.Payment.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Payment\EnterpriseCommerce.Payment.Domain\EnterpriseCommerce.Payment.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Payment\EnterpriseCommerce.Payment.Infrastructure\EnterpriseCommerce.Payment.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

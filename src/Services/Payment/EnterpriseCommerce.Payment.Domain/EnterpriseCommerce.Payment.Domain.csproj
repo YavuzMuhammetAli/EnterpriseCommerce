@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Payment Domain layer: the order's payment with its charge, refund attempts, status machine and append-only history
+    (ADR-034). Must not reference other layers or any infrastructure technology (EF Core, SQL Server, MongoDB, Kafka,
+    Redis, ASP.NET Core). Enforced by EnterpriseCommerce.ArchitectureTests.
+  -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EnterpriseCommerce.Payment.UnitTests" />
+  </ItemGroup>
+
+</Project>

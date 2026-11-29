@@ -132,7 +132,7 @@ Each status has one meaning:
 
 | From | To |
 |---|---|
-| `Initiated` | `Processing`, `Unresolved`, `Succeeded`, `Failed` |
+| `Initiated` | `Processing`, `Unresolved`, `Succeeded`, `Failed`, `RequiresIntervention` (a contradicting first answer; it resumes as `Unresolved`) |
 | `Processing` | `Succeeded`, `Failed`, `Unresolved`, `RequiresIntervention` |
 | `Unresolved` | `Processing`, `Succeeded`, `Failed`, `RequiresIntervention` |
 | `Succeeded` | `RefundPending` |
