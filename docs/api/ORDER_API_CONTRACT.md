@@ -199,7 +199,7 @@ What is refused:
 
 | Status | When |
 |---|---|
-| `202` | The payment is requested, or was already requested with the same `paymentMethod` (a repeat is safe). The body is the order: read it again until it leaves `AwaitingPayment`. |
+| `202` | The payment is requested, or was already requested with the same `paymentMethod`: a repeat is safe and answers the order in its current state, even once it is `Confirmed` or closed. The body is the order: read it again until it leaves `AwaitingPayment`. |
 | `400` `validation-failed` | A missing or malformed `paymentMethod` |
 | `404` `order-not-found` | An unknown order, or another customer's |
 | `409` `order-not-payable` | The order is not `AwaitingPayment`. The problem has `status`. |

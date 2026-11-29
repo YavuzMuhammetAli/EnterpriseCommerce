@@ -42,6 +42,20 @@ public sealed class PaymentSagaTests
     }
 
     [Fact]
+    public void ARepeatAfterTheOrderMovedOn_StillAnswersTheOrder()
+    {
+        var (order, saga, _) = Requested();
+        saga.ApplyPaymentCreateOutcome(order, new PaymentCreateOutcome.Accepted(PaymentId), Now.AddMinutes(1), Policy, 0.5);
+        saga.ApplyPaymentSucceeded(order, PaymentId, 59.97m, "EUR", Now.AddMinutes(2));
+        saga.ApplyCommitOutcome(order, new CommitOutcome.Committed(2), Now.AddMinutes(2), Policy, 0.5);
+        var version = order.Version;
+
+        Assert.Equal(PaymentRequestOutcome.AlreadyRequested, saga.RequestPayment(order, "sim-approve", Margin, Now.AddMinutes(3), "request-3", Now.AddMinutes(4)));
+        Assert.Equal(PaymentRequestOutcome.DifferentMethod, saga.RequestPayment(order, "sim-decline", Margin, Now.AddMinutes(3), "request-3", Now.AddMinutes(4)));
+        Assert.Equal((OrderStatus.Confirmed, version, CheckoutSagaState.Completed), (order.Status, order.Version, saga.State));
+    }
+
+    [Fact]
     public void ARequestAfterPayBy_OrForAnOrderThatDoesNotAwaitPayment_IsRefused()
     {
         var (order, saga, reservation) = Awaiting();

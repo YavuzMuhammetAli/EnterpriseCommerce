@@ -277,14 +277,16 @@ public sealed class CustomerOrder : IHasDomainEvents
     public PaymentRequestOutcome RequestPayment(string paymentMethod, TimeSpan submissionMargin, DateTimeOffset now)
     {
         Require(OrderPaymentRequest.IsValidPaymentMethod(paymentMethod), "A payment method is a synthetic token.");
-        if (Status != OrderStatus.AwaitingPayment || PaymentDueAt is not { } dueAt)
-        {
-            return PaymentRequestOutcome.NotPayable;
-        }
 
+        // The order is the idempotency scope: a repeat answers the order in its current state, whatever it became since.
         if (Payment is { } existing)
         {
             return existing.PaymentMethod == paymentMethod ? PaymentRequestOutcome.AlreadyRequested : PaymentRequestOutcome.DifferentMethod;
+        }
+
+        if (Status != OrderStatus.AwaitingPayment || PaymentDueAt is not { } dueAt)
+        {
+            return PaymentRequestOutcome.NotPayable;
         }
 
         var payBy = dueAt - submissionMargin;
