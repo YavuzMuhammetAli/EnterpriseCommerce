@@ -48,13 +48,27 @@ public static class ResourceServerAuthentication
     /// <summary>Adds the JWT bearer scheme as the default authentication scheme.</summary>
     public static AuthenticationBuilder AddResourceServerJwtBearer(this IServiceCollection services, ResourceServerTokenSettings settings)
     {
+        ArgumentNullException.ThrowIfNull(services);
+        return services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddResourceServerJwtBearerScheme(JwtBearerDefaults.AuthenticationScheme, settings);
+    }
+
+    /// <summary>
+    /// Adds one named JWT bearer scheme with its own accepted audiences. A service whose route groups serve different
+    /// audiences registers one scheme per audience and binds each policy to its scheme, so a token of the wrong audience
+    /// fails authentication (<c>401</c>) instead of passing it and failing the policy (<c>403</c>).
+    /// </summary>
+    public static AuthenticationBuilder AddResourceServerJwtBearerScheme(this AuthenticationBuilder builder, string scheme, ResourceServerTokenSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(scheme);
         ArgumentNullException.ThrowIfNull(settings);
         if (settings.Audiences.Count == 0)
         {
             throw new ArgumentException("At least one audience is required.", nameof(settings));
         }
 
-        return services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+        return builder.AddJwtBearer(scheme, options =>
         {
             options.Authority = settings.Issuer;
             if (settings.MetadataAddress is { Length: > 0 } metadataAddress)
