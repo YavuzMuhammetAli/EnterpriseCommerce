@@ -45,6 +45,12 @@ internal sealed class ConsumerHarness : IAsyncDisposable
         fixture.RequireAvailable();
         KafkaTestEnvironment.RequireAvailable();
         await fixture.Database.ExecuteAsync(TestFactHandler.CreateTableSql);
+
+        // The class's tests share one database, and the relay publishes strictly in order and halts at a row it cannot
+        // publish. A row an earlier test left pending (its host stopped first, or its topic is already deleted) could
+        // otherwise block this test's own events behind it. Tests of one class run one after another, so nothing live
+        // is discarded, and this test's rows are written after this point.
+        await fixture.Database.ExecuteAsync("DELETE FROM OutboxMessages WHERE PublishedAt IS NULL");
         return new ConsumerHarness(
             fixture,
             await KafkaTestEnvironment.CreateTopicAsync($"{purpose}.source"),
