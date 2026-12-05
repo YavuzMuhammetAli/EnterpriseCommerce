@@ -143,6 +143,7 @@ Some duplication between services (for example, the small exception handler in e
 | Cart API | `http://localhost:5105`, `https://localhost:7105` |
 | Order API | `http://localhost:5106`, `https://localhost:7106` |
 | Payment API | `http://localhost:5107`, `https://localhost:7107` |
+| Fulfillment API | `http://localhost:5108`, `https://localhost:7108` |
 | BFF storefront, merchant, admin | `https://localhost:7201`, `7202`, `7203` |
 
 Future services get the next free port in the `51xx` range (and `71xx` for HTTPS), recorded in this table.

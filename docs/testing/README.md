@@ -40,13 +40,13 @@ Infrastructure comes from the Compose profiles; there are no per-test containers
 
 | Variable | Needed by | Example (local) |
 |---|---|---|
-| `EC_TEST_SQLSERVER` | Identity, BFF, TenantMerchant, Inventory, Cart, Order and Payment integration tests, and the checkout end-to-end tests (throwaway databases, dropped afterwards) | `Server=127.0.0.1,1433;User ID=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=true` (`--profile sqlserver`) |
+| `EC_TEST_SQLSERVER` | Identity, BFF, TenantMerchant, Inventory, Cart, Order, Payment and Fulfillment integration tests, and the checkout end-to-end tests (throwaway databases, dropped afterwards) | `Server=127.0.0.1,1433;User ID=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=true` (`--profile sqlserver`) |
 | `EC_TEST_REDIS_SESSIONS` | BFF integration and browser tests (the dedicated `noeviction` session Redis; keys under one prefix per run, deleted afterwards) | `127.0.0.1:6380,password=<REDIS_SESSIONS_PASSWORD>` (`--profile bff`) |
 | `EC_TEST_REDIS_RESTART_CONTAINER` | The real Redis restart test (it runs in the serial collection, after the parallel tests) | `enterprisecommerce-redis-sessions-1` |
 | `EC_TEST_REDIS_CACHE` | Cart's cache tests (the shared `allkeys-lru` cache Redis; keys under one prefix per fixture, deleted afterwards) | `127.0.0.1:6379,password=<REDIS_PASSWORD>` (`--profile redis`) |
 | `EC_TEST_REDIS_CACHE_RESTART_CONTAINER` | Cart's real cache Redis restart test (it stops and starts the container; serial collection) | `enterprisecommerce-redis-1` (`redis-cache` in CI) |
 | `EC_TEST_BROWSERS=true` | Playwright browser tests (they install the browsers on first run) | |
-| `EC_TEST_KAFKA` | TenantMerchant, Inventory, Order and Payment Kafka tests of the outbox relay and the inbox consumers, and the checkout end-to-end tests (topics per test or fixture, created with AdminClient and deleted afterwards) | `127.0.0.1:9094` (`--profile kafka`) |
+| `EC_TEST_KAFKA` | TenantMerchant, Inventory, Order, Payment and Fulfillment Kafka tests of the outbox relay and the inbox consumers, and the checkout end-to-end tests (topics per test or fixture, created with AdminClient and deleted afterwards) | `127.0.0.1:9094` (`--profile kafka`) |
 | `EC_TEST_KAFKA_RESTART_CONTAINER` | The real Kafka outage test (it stops and starts the broker; serial collection, after the parallel tests) | `enterprisecommerce-kafka-1` (`kafka` in CI) |
 | `EC_TEST_MEASURE=true` | The opt-in measurements (`InventoryMeasurements`, `CartMeasurements`, `OrderMeasurements`, `PaymentMeasurements`, `CheckoutMeasurements`); never in CI. `EC_TEST_MEASURE_OUTPUT` names a file the result rows are appended to. | |
 | `EC_TEST_MONGODB` | Catalog integration tests (one throwaway database per test fixture, `ec_catalog_test_<guid>`, dropped afterwards) | `mongodb://localdev:<MONGO_ROOT_PASSWORD>@127.0.0.1:27018/?authSource=admin` (`MONGO_PORT=27018 docker compose --profile mongodb up -d --wait`) |

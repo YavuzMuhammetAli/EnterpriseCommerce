@@ -17,7 +17,7 @@ The responsibilities below set boundaries, not detailed designs. Entities, APIs 
 | 5 | Cart | `EnterpriseCommerce.Cart` | SQL Server + Redis (acceleration only) | Implemented in Phase 6 ([ADR-029](../decisions/ADR-029-cart-service-design.md), [ADR-030](../decisions/ADR-030-cart-redis-cache-consistency.md), [PHASE_6_CART.md](PHASE_6_CART.md)) and tested locally against SQL Server 2022 and Redis 8.8. Not CI-verified until pushed, and not production-verified. |
 | 6 | Order | `EnterpriseCommerce.Order` | SQL Server | Implemented in Phase 7 ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md), [ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md), [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md), [PHASE_7_ORDER.md](PHASE_7_ORDER.md)) and tested locally against SQL Server 2022 and Kafka. Phase 8 adds payment and `Confirmed` ([ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md)). Not CI-verified until pushed, and not production-verified. |
 | 7 | Payment | `EnterpriseCommerce.Payment` | SQL Server | Implemented in Phase 8 ([ADR-034](../decisions/ADR-034-payment-service-design.md), [ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md), [ADR-036](../decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md), [PHASE_8_PAYMENT.md](PHASE_8_PAYMENT.md)) with a simulated provider only, and tested locally against SQL Server 2022 and Kafka. Not CI-verified until pushed, and not production-verified: a real provider adapter is a production gate. |
-| 8 | Fulfillment | `EnterpriseCommerce.Fulfillment` | SQL Server | Planned |
+| 8 | Fulfillment | `EnterpriseCommerce.Fulfillment` | SQL Server | Implemented in Phase 9 ([ADR-037](../decisions/ADR-037-fulfillment-service-design.md), [FULFILLMENT_API_CONTRACT.md](../api/FULFILLMENT_API_CONTRACT.md), [FULFILLMENT_OPERATIONS.md](../operations/FULFILLMENT_OPERATIONS.md)); Gateway route `/api/v1/fulfillment` |
 | 9 | Notification | `EnterpriseCommerce.Notification` | SQL Server | Planned |
 | 10 | Admin | `EnterpriseCommerce.Admin` | SQL Server | Planned |
 | — | API Gateway (infrastructure) | `EnterpriseCommerce.Gateway` | none | Configuration-based routing, internal-path blocking and edge rate limiting implemented (Phase 1, Phase 2.3 S5 and S6). Deployed routing configuration is deferred. |
@@ -270,6 +270,9 @@ The responsibilities below set boundaries, not detailed designs. Entities, APIs 
   - fulfillment status and tracking information
   - delivery updates
 - Does not own the order lifecycle (Order). It publishes fulfillment progress for others to consume.
+- **Implemented in Phase 9** ([ADR-037](../decisions/ADR-037-fulfillment-service-design.md), [ADR-038](../decisions/ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md), [ADR-039](../decisions/ADR-039-fulfillment-integration-events.md); operations: [FULFILLMENT_OPERATIONS.md](../operations/FULFILLMENT_OPERATIONS.md)):
+  - **Merchant API** and **customer API** under `/api/v1/fulfillment` (the Gateway route `fulfillment-api`, host `localhost:7000` in Development): merchants use `ec-merchant` tokens and Tenant & Merchant membership verification on every request; customers use `ec-storefront` tokens and read only their own order. Nothing under `/internal` is routed.
+  - A fulfillment is created after `OrderConfirmed` and Order's internal snapshot; `FulfillmentCreated`, `ShipmentDispatched` and `FulfillmentDelivered` v1 go out on `fulfillment.events` through the shared outbox.
 
 ## 9. Notification
 

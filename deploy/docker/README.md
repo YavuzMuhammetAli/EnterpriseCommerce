@@ -82,6 +82,9 @@ One SQL Server instance hosts every SQL service's own database (ADR-011 rule 5),
 | Tenant & Merchant | `ConnectionStrings__TenantMerchantDatabase` | `EnterpriseCommerce_TenantMerchant` |
 | Inventory | `ConnectionStrings__InventoryDatabase` | `EnterpriseCommerce_Inventory` |
 | Cart | `ConnectionStrings__CartDatabase` | `EnterpriseCommerce_Cart` |
+| Order | `ConnectionStrings__OrderDatabase` | `EnterpriseCommerce_Order` |
+| Payment | `ConnectionStrings__PaymentDatabase` | `EnterpriseCommerce_Payment` |
+| Fulfillment | `ConnectionStrings__FulfillmentDatabase` | `EnterpriseCommerce_Fulfillment` |
 
 Catalog is the MongoDB service (ADR-011). Its database is `catalog` by default (`Catalog__Database__DatabaseName`), and its connection string uses the MongoDB setting above (with `MONGO_PORT=27018` when a local `mongod` holds 27017):
 
@@ -91,7 +94,7 @@ Catalog is the MongoDB service (ADR-011). Its database is `catalog` by default (
 
 The Compose MongoDB is a standalone node: it has no multi-document transactions, which is why Catalog writes single documents only and publishes no events yet ([ADR-024](../../docs/decisions/ADR-024-catalog-service-design.md) section 13). Catalog creates its indexes itself at startup. Operations: [CATALOG_OPERATIONS.md](../../docs/operations/CATALOG_OPERATIONS.md).
 
-Append `;Database=<name>` to the SQL Server setting above. In Development, `Identity__Database__ApplyMigrationsAtStartup=true` `TenantMerchant__Database__ApplyMigrationsAtStartup=true`, `Inventory__Database__ApplyMigrationsAtStartup=true` and `Cart__Database__ApplyMigrationsAtStartup=true` apply the migrations at startup. Integration tests create and drop their own throwaway databases (`EC_TEST_SQLSERVER`, [docs/testing](../../docs/testing/README.md)).
+Append `;Database=<name>` to the SQL Server setting above. In Development, `Identity__Database__ApplyMigrationsAtStartup=true` `TenantMerchant__Database__ApplyMigrationsAtStartup=true`, `Inventory__Database__ApplyMigrationsAtStartup=true`, `Cart__Database__ApplyMigrationsAtStartup=true`, `Order__Database__ApplyMigrationsAtStartup=true`, `Payment__Database__ApplyMigrationsAtStartup=true` and `Fulfillment__Database__ApplyMigrationsAtStartup=true` apply the migrations at startup. Integration tests create and drop their own throwaway databases (`EC_TEST_SQLSERVER`, [docs/testing](../../docs/testing/README.md)).
 
 ## Cart's cache (`redis` profile)
 

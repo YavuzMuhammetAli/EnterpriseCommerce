@@ -22,6 +22,7 @@ public sealed class DevelopmentRouteTests : IDisposable
         builder.UseSetting("ReverseProxy:Clusters:cart:Destinations:primary:Address", "http://127.0.0.1:1/");
         builder.UseSetting("ReverseProxy:Clusters:order:Destinations:primary:Address", "http://127.0.0.1:1/");
         builder.UseSetting("ReverseProxy:Clusters:payment:Destinations:primary:Address", "http://127.0.0.1:1/");
+        builder.UseSetting("ReverseProxy:Clusters:fulfillment:Destinations:primary:Address", "http://127.0.0.1:1/");
     });
 
     [Fact]
@@ -40,6 +41,31 @@ public sealed class DevelopmentRouteTests : IDisposable
     [InlineData("POST", "/internal/v1/payments", HttpStatusCode.NotFound)]
     [InlineData("GET", "/api/v1/paymentsx/1", HttpStatusCode.NotFound)]
     public async Task OnlyTheCustomerPaymentApi_IsForwarded(string method, string path, HttpStatusCode expected)
+    {
+        using var client = _gateway.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://localhost:7000") });
+
+        using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path), TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public void TheFulfillmentRoute_ExposesOnlyTheFulfillmentApi()
+    {
+        // ADR-037: merchants and customers use /api/v1/fulfillment; the snapshot and verification calls are internal and never routed.
+        var route = Assert.Single(Routes(), candidate => candidate.Name.StartsWith("fulfillment", StringComparison.Ordinal));
+
+        Assert.Equal("fulfillment-api", route.Name);
+        Assert.Equal("/api/v1/fulfillment/{**catch-all}", route.Path);
+        Assert.Equal(["localhost:7000"], route.Hosts);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/v1/fulfillment/orders/0196f0a0-0000-7000-8000-000000000009", HttpStatusCode.BadGateway)]
+    [InlineData("GET", "/api/v1/fulfillment/tenants/0196f0a0-0000-7000-8000-000000000009/fulfillments", HttpStatusCode.BadGateway)]
+    [InlineData("GET", "/internal/v1/fulfillments", HttpStatusCode.NotFound)]
+    [InlineData("GET", "/api/v1/fulfillmentx/1", HttpStatusCode.NotFound)]
+    public async Task OnlyTheFulfillmentApi_IsForwarded(string method, string path, HttpStatusCode expected)
     {
         using var client = _gateway.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://localhost:7000") });
 

@@ -14,7 +14,7 @@ Fulfillment runs on `https://localhost:7108` (HTTP `5108`). It calls Order (the 
 
 1. Generate the development clients once: `dotnet run deploy/dev/bff-dev-keys.cs`. The client `svc-fulfillment` and Order's allow-list entry are generated, never committed.
 2. Start the infrastructure: `docker compose --profile sqlserver --profile kafka up -d --wait`. On a broker created before Phase 9, create the new topics once with `docker compose --profile kafka run --rm kafka-init` (`fulfillment.events` and `fulfillment.orders.dlt`).
-3. Set (environment or user secrets, never committed):
+3. Load the generated settings (they live outside the repository), then set the rest. PowerShell: `. $env:USERPROFILE/.enterprisecommerce/bff-dev/fulfillment-services.ps1`; bash: `source ~/.enterprisecommerce/bff-dev/fulfillment-services.sh`. The script sets `Fulfillment__ServiceClient__TokenEndpoint`, `PrivateKeyPath` and `KeyId`, `Fulfillment__MembershipVerification__BaseAddress` and `Fulfillment__OrderSnapshots__BaseAddress`. Identity needs `identity-clients`, Tenant & Merchant `tenant-merchant-identity` and Order `order-services` from the same folder. Set (environment or user secrets, never committed):
 
    ```bash
    export ConnectionStrings__FulfillmentDatabase='Server=(localdb)\MSSQLLocalDB;Database=EnterpriseCommerce_Fulfillment;Integrated Security=true;TrustServerCertificate=true'

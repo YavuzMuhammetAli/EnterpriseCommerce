@@ -28,6 +28,12 @@
 // takes the checkout snapshot from Cart); order-services.ps1 / .sh set the Order__ServiceClient__* variables for
 // `dotnet run` of Order, cart-checkout.ps1 / .sh set Cart's checkout allow-list for `dotnet run` of Cart, and
 // Inventory's reservation allow-list is in inventory-services.ps1 / .sh.
+//
+// It also creates the key of Fulfillment's service client svc-fulfillment (ADR-037, ADR-038: Fulfillment takes the
+// fulfillment snapshot from Order and verifies merchant memberships at Tenant & Merchant); fulfillment-services.ps1 / .sh
+// set the Fulfillment__ServiceClient__*, Fulfillment__MembershipVerification__* and Fulfillment__OrderSnapshots__* variables
+// for `dotnet run` of Fulfillment, Tenant & Merchant's membership allow-list is in tenant-merchant-identity.ps1 / .sh,
+// and Order's snapshot allow-list is in order-services.ps1 / .sh.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -216,6 +222,39 @@ using (var rsa = RSA.Create(3072))
     variables.Add((prefix + "ServiceScopes__2__Audience", "payment-api"));
 }
 
+// Fulfillment's service client: one key, one token per scope (ADR-038 for Order's snapshot, ADR-025 for Tenant & Merchant).
+var fulfillmentKeyPath = Path.Combine(directory, "svc-fulfillment.pem");
+using (var rsa = RSA.Create(3072))
+{
+    if (File.Exists(fulfillmentKeyPath))
+    {
+        rsa.ImportFromPem(File.ReadAllText(fulfillmentKeyPath));
+    }
+    else
+    {
+        File.WriteAllText(fulfillmentKeyPath, rsa.ExportPkcs8PrivateKeyPem());
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(fulfillmentKeyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
+    var parameters = rsa.ExportParameters(includePrivateParameters: false);
+    var jwks = JsonSerializer.Serialize(new
+    {
+        keys = new[] { new { kty = "RSA", use = "sig", alg = "RS256", kid = "dev-svc-fulfillment", n = Base64Url(parameters.Modulus!), e = Base64Url(parameters.Exponent!) } },
+    });
+
+    var prefix = $"Identity__Clients__{deployments.Length + 4}__";
+    variables.Add((prefix + "ClientId", "svc-fulfillment"));
+    variables.Add((prefix + "Kind", "Service"));
+    variables.Add((prefix + "JsonWebKeySet", jwks));
+    variables.Add((prefix + "ServiceScopes__0__Scope", "svc.tenant-merchant.membership-verification"));
+    variables.Add((prefix + "ServiceScopes__0__Audience", "tenant-merchant-api"));
+    variables.Add((prefix + "ServiceScopes__1__Scope", "svc.order.fulfillment-snapshots"));
+    variables.Add((prefix + "ServiceScopes__1__Audience", "order-api"));
+}
+
 var tenantMerchant = new List<(string Name, string Value)>
 {
     ("TenantMerchant__IdentityVerification__BaseAddress", "https://localhost:7101/"),
@@ -223,6 +262,7 @@ var tenantMerchant = new List<(string Name, string Value)>
     ("TenantMerchant__IdentityVerification__KeyId", "dev-svc-tenant-merchant"),
     ("TenantMerchant__MembershipVerification__AllowedClientIds__0", "svc-catalog"),
     ("TenantMerchant__MembershipVerification__AllowedClientIds__1", "svc-inventory"),
+    ("TenantMerchant__MembershipVerification__AllowedClientIds__2", "svc-fulfillment"),
 };
 
 var catalog = new List<(string Name, string Value)>
@@ -250,6 +290,19 @@ var order = new List<(string Name, string Value)>
     ("Order__ServiceClient__TokenEndpoint", "https://localhost:7101/connect/token"),
     ("Order__ServiceClient__PrivateKeyPath", orderKeyPath),
     ("Order__ServiceClient__KeyId", "dev-svc-order"),
+
+    // The internal fulfillment snapshot (ADR-038 section 1): only svc-fulfillment, and only in these generated local scripts.
+    ("Order__FulfillmentSnapshots__AllowedClientIds__0", "svc-fulfillment"),
+};
+
+// Fulfillment's own settings: its service client. Development defaults already name Order and Tenant & Merchant.
+var fulfillment = new List<(string Name, string Value)>
+{
+    ("Fulfillment__ServiceClient__TokenEndpoint", "https://localhost:7101/connect/token"),
+    ("Fulfillment__ServiceClient__PrivateKeyPath", fulfillmentKeyPath),
+    ("Fulfillment__ServiceClient__KeyId", "dev-svc-fulfillment"),
+    ("Fulfillment__MembershipVerification__BaseAddress", "https://localhost:7102/"),
+    ("Fulfillment__OrderSnapshots__BaseAddress", "https://localhost:7106/"),
 };
 
 // Cart's checkout hand-off allow-list (ADR-032): only svc-order, and only in these generated local scripts.
@@ -308,7 +361,7 @@ foreach (var (name, value) in inventory)
 File.WriteAllText(Path.Combine(directory, "inventory-services.ps1"), inventoryPowershell.ToString());
 File.WriteAllText(Path.Combine(directory, "inventory-services.sh"), inventoryBash.ToString());
 
-foreach (var (file, settings) in new[] { ("order-services", order), ("cart-checkout", cart), ("payment-services", payment) })
+foreach (var (file, settings) in new[] { ("order-services", order), ("cart-checkout", cart), ("payment-services", payment), ("fulfillment-services", fulfillment) })
 {
     var scriptPowershell = new StringBuilder("# Generated by deploy/dev/bff-dev-keys.cs. Local development only. A key path, no key.\n");
     var scriptBash = new StringBuilder("# Generated by deploy/dev/bff-dev-keys.cs. Local development only. A key path, no key.\n");
@@ -322,6 +375,6 @@ foreach (var (file, settings) in new[] { ("order-services", order), ("cart-check
     File.WriteAllText(Path.Combine(directory, file + ".sh"), scriptBash.ToString());
 }
 
-Console.WriteLine($"BFF, svc-tenant-merchant, svc-catalog, svc-inventory and svc-order development keys and the client settings (with Payment's allow-list) are in {directory}");
+Console.WriteLine($"BFF, svc-tenant-merchant, svc-catalog, svc-inventory, svc-order and svc-fulfillment development keys and the client settings (with Payment's allow-list) are in {directory}");
 
 static string Base64Url(byte[] value) => Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
