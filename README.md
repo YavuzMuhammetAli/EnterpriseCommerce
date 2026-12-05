@@ -276,15 +276,22 @@ Naming and model: [ADR-020](docs/decisions/ADR-020-tenant-merchant-naming-and-te
 - **Events both ways** (`PaymentSucceeded`, `PaymentFailed`; `OrderCancelled`, `OrderExpired`, `OrderConfirmed`) through the shared outbox and inbox, which now runs several consumers per service.
 - Tested locally against SQL Server 2022 and Kafka, including an end-to-end suite of both services; not CI-verified until pushed, and not production-verified.
 
+**Implemented (Phase 9, Fulfillment):** the Fulfillment service on its own SQL Server database, and Order's first internal endpoint ([PHASE_9_FULFILLMENT.md](docs/architecture/PHASE_9_FULFILLMENT.md), [ADR-037](docs/decisions/ADR-037-fulfillment-service-design.md), [ADR-038](docs/decisions/ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md), [ADR-039](docs/decisions/ADR-039-fulfillment-integration-events.md), [FULFILLMENT_API_CONTRACT.md](docs/api/FULFILLMENT_API_CONTRACT.md), [FULFILLMENT_EVENTS.md](docs/events/FULFILLMENT_EVENTS.md)).
+
+- **A fulfillment per confirmed order:** created after `OrderConfirmed` by a durable intake that reads Order's snapshot over HTTP, with closure tombstones and an append-only history.
+- **A manual lifecycle for merchants:** prepare, pack, register a shipment, dispatch and confirm delivery, with `If-Match` preconditions and per-request membership verification at Tenant & Merchant; a customer view of tracking and history.
+- **Events** (`FulfillmentCreated`, `ShipmentDispatched`, `FulfillmentDelivered`, `FulfillmentCancelled`) through the shared outbox, and a consumer of Order's events through the shared inbox.
+- Tested locally against SQL Server 2022 and Kafka, including an end-to-end suite of Order, Payment and Fulfillment; not CI-verified until pushed, and not production-verified. No shipping address exists yet, so a merchant cannot learn where to ship (a production gate).
+
 **Not implemented yet:**
 
 - Invitation email delivery, merchant applications, subscriptions and usage (later Tenant & Merchant slices and Notification)
-- A real payment provider, customer-requested refunds, fulfillment, notifications and admin features
+- A real payment provider, customer-requested refunds, shipping addresses and carrier integrations, notifications and admin features
 - Catalog integration events, a product image upload pipeline, and anonymous storefront browsing through the storefront BFF
 - Event consumers beyond Order's, and sagas beyond checkout
 - Application containers and Dockerfiles
 - OpenTelemetry, Prometheus, Grafana and Loki (planned as the observability phase)
-- The other four business services (only documented so far)
+- The other two business services, Notification and Admin (only documented so far)
 
 ## Roadmap (indicative)
 
@@ -293,7 +300,7 @@ Naming and model: [ADR-020](docs/decisions/ADR-020-tenant-merchant-naming-and-te
 3. Observability foundation: OpenTelemetry, Collector, Prometheus, Grafana, Loki *(not started; Tenant & Merchant was authorized first)*
 4. Tenant & Merchant *(Phase 3: S1 to S4 done)*, Catalog *(Phase 4)* and Inventory *(Phase 5)*: implemented and tested locally
 5. Cart *(Phase 6)*, Order *(Phase 7)* and simulated Payment *(Phase 8)*: implemented and tested locally, completing single-merchant checkout
-6. Fulfillment, Notification and Admin
+6. Fulfillment *(Phase 9: implemented and tested locally)*, then Notification and Admin
 7. Multi-merchant checkout
 
 The order of later phases is subject to review.

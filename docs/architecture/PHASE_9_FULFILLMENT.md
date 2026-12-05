@@ -1,15 +1,15 @@
 # Phase 9: Fulfillment
 
-- **Status:** **design accepted (2026-12-05); implementation in progress.** Sections 1, 2, 3, 4, 8, 9 and 10 describe the design and are complete. Sections 5, 6 and 7 were filled in with milestone M7 (the final audit may amend them). Nothing here is CI-verified or production-verified.
+- **Status:** **implemented and tested locally (2026-12-05)** against SQL Server 2022 and Kafka, including the end-to-end suite of Order, Payment and Fulfillment (section 6). **Not CI-verified until the commits are pushed, and not production-verified** (section 9).
 - **Decisions:** [ADR-037](../decisions/ADR-037-fulfillment-service-design.md) (the Fulfillment service), [ADR-038](../decisions/ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md) (Order's fulfillment snapshot and the intake), [ADR-039](../decisions/ADR-039-fulfillment-integration-events.md) (events, the consumer `fulfillment.orders`). Owner decisions taken with the plan: Order gets an internal snapshot endpoint and the Kafka contracts stay unchanged; no API container; no merchant cancel.
-- **Contracts:** [FULFILLMENT_API_CONTRACT.md](../api/FULFILLMENT_API_CONTRACT.md) and [FULFILLMENT_EVENTS.md](../events/FULFILLMENT_EVENTS.md), and the planned addition of the snapshot endpoint to [ORDER_API_CONTRACT.md](../api/ORDER_API_CONTRACT.md) (with the Order milestone).
+- **Contracts:** [FULFILLMENT_API_CONTRACT.md](../api/FULFILLMENT_API_CONTRACT.md) and [FULFILLMENT_EVENTS.md](../events/FULFILLMENT_EVENTS.md), and the snapshot endpoint added to [ORDER_API_CONTRACT.md](../api/ORDER_API_CONTRACT.md).
 - **Operations:** [FULFILLMENT_OPERATIONS.md](../operations/FULFILLMENT_OPERATIONS.md) (local start, configuration, health, metrics, intake recovery, the dead-letter topic, migrations).
 
 ## 1. Scope
 
-**Everything below is planned.** The rows become "delivered" with the implementation.
+**Everything below is delivered** (milestones M1 to M7; M8 is this closure).
 
-| Planned | Where |
+| Delivered | Where |
 |---|---|
 | The Fulfillment service: four layers, its own SQL Server database, the aggregate with immutable lines and a manual shipment, the lifecycle and its append-only history, optimistic concurrency with `If-Match`, the merchant and customer APIs, per-request membership verification | `src/Services/Fulfillment` |
 | The intake: a durable table and a lease-based worker that fetches Order's snapshot after `OrderConfirmed`, closure tombstones, closure handling | `src/Services/Fulfillment` |
