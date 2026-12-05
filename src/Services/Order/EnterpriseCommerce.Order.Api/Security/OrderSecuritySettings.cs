@@ -1,3 +1,5 @@
+using EnterpriseCommerce.BuildingBlocks.Authentication;
+
 namespace EnterpriseCommerce.Order.Api.Security;
 
 /// <summary>
@@ -11,6 +13,9 @@ internal sealed class OrderAuthenticationSettings
     /// <summary>The storefront front end's audience (ADR-017 section 3): Order serves storefront customers (ADR-031 section 9).</summary>
     public const string DefaultUserAudience = "ec-storefront";
 
+    /// <summary>The audience of service tokens issued for this service (the internal fulfillment snapshot, ADR-038 section 1).</summary>
+    public const string DefaultServiceAudience = "order-api";
+
     /// <summary>Identity's public issuer URI, matched exactly against <c>iss</c>. Required.</summary>
     public string? Issuer { get; set; }
 
@@ -19,6 +24,9 @@ internal sealed class OrderAuthenticationSettings
     /// <c>.well-known/openid-configuration</c>. The issuer in tokens is still the public issuer.
     /// </summary>
     public string? MetadataAddress { get; set; }
+
+    /// <summary>The audience of service tokens issued for this service.</summary>
+    public string ServiceAudience { get; set; } = DefaultServiceAudience;
 
     /// <summary>The front-end audiences whose user tokens are customers. Defaults to the storefront.</summary>
     public string[]? UserAudiences { get; set; }
@@ -41,9 +49,45 @@ internal sealed class OrderAuthenticationSettings
             yield return $"{SectionName}:MetadataAddress must be an absolute URI.";
         }
 
-        if (EffectiveUserAudiences.Any(string.IsNullOrWhiteSpace))
+        if (string.IsNullOrWhiteSpace(ServiceAudience))
         {
-            yield return $"{SectionName}:UserAudiences must not contain an empty audience.";
+            yield return $"{SectionName}:ServiceAudience is required.";
+        }
+
+        if (EffectiveUserAudiences.Any(audience => string.IsNullOrWhiteSpace(audience) || audience == ServiceAudience))
+        {
+            yield return $"{SectionName}:UserAudiences must not contain an empty audience, nor the service audience.";
+        }
+    }
+}
+
+/// <summary>
+/// The internal fulfillment snapshot for Fulfillment (ADR-038 section 1, ORDER_API_CONTRACT.md section 8).
+/// Configuration section <c>Order:FulfillmentSnapshots</c>.
+/// </summary>
+internal sealed class FulfillmentSnapshotSettings
+{
+    public const string SectionName = "Order:FulfillmentSnapshots";
+
+    /// <summary>The scope a service token needs for the internal fulfillment snapshot.</summary>
+    public const string Scope = "svc.order.fulfillment-snapshots";
+
+    /// <summary>
+    /// The <c>svc-</c> clients allowed to read fulfillment snapshots. Empty by default, which denies every caller:
+    /// deployment configuration adds <c>svc-fulfillment</c>.
+    /// </summary>
+    public string[] AllowedClientIds { get; set; } = [];
+
+    public IEnumerable<string> Validate()
+    {
+        foreach (var clientId in AllowedClientIds)
+        {
+            if (clientId is null
+                || !clientId.StartsWith(CallerClaims.ServiceClientPrefix, StringComparison.Ordinal)
+                || clientId.Length <= CallerClaims.ServiceClientPrefix.Length)
+            {
+                yield return $"{SectionName}:AllowedClientIds may contain only '{CallerClaims.ServiceClientPrefix}' service clients.";
+            }
         }
     }
 }

@@ -10,12 +10,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace EnterpriseCommerce.Order.Api.Orders;
 
 /// <summary>
-/// The customer's orders (ORDER_API_CONTRACT.md, ADR-031). Every endpoint requires a storefront customer, and an order
-/// is always the token subject's own: no route, query or body value names a customer.
+/// The customer's orders (ORDER_API_CONTRACT.md, ADR-031). Every customer endpoint requires a storefront customer, and
+/// an order is always the token subject's own: no route, query or body value names a customer. The one internal
+/// endpoint is the fulfillment snapshot for the allow-listed service caller (ADR-038 section 1).
 /// </summary>
 internal static class OrderEndpoints
 {
     public const string OrdersPath = "/api/v1/orders";
+    public const string InternalOrdersPath = "/internal/v1/orders";
 
     public static IEndpointRouteBuilder MapOrderEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -34,6 +36,18 @@ internal static class OrderEndpoints
         orders.MapGet("/{orderId:guid}", GetAsync);
         orders.MapPost("/{orderId:guid}/cancel", CancelAsync);
         orders.MapPost("/{orderId:guid}/payment", RequestPaymentAsync);
+
+        // The one internal endpoint (ADR-038 section 1): the allow-listed service caller only, never the Gateway.
+        endpoints.MapGroup(InternalOrdersPath)
+            .RequireAuthorization(OrderSecuritySetup.FulfillmentSnapshotServicePolicy)
+            .WithRequestSizeLimit()
+            .AddEndpointFilter(async (context, next) =>
+            {
+                // The snapshot carries the customer subject: no shared cache may keep any answer, a problem included.
+                context.HttpContext.Response.Headers.CacheControl = "no-store";
+                return await next(context);
+            })
+            .MapGet("/{orderId:guid}/fulfillment-snapshot", GetFulfillmentSnapshotAsync);
         return endpoints;
     }
 
@@ -99,6 +113,19 @@ internal static class OrderEndpoints
         await queries.GetAsync(Subject(httpContext), orderId, httpContext.RequestAborted) is { } view
             ? Results.Ok(Body(httpContext, view))
             : NotFound();
+
+    private static async Task<IResult> GetFulfillmentSnapshotAsync(HttpContext httpContext, Guid orderId, IOrderQueries queries)
+    {
+        var result = await queries.GetFulfillmentSnapshotAsync(orderId, httpContext.RequestAborted);
+        return result.Outcome switch
+        {
+            FulfillmentSnapshotOutcome.Found => Results.Ok(FulfillmentSnapshotResponse.From(result.Snapshot!)),
+            FulfillmentSnapshotOutcome.NotFound => Problems.Problem(StatusCodes.Status404NotFound, "order-not-found", "The order does not exist."),
+            FulfillmentSnapshotOutcome.NotConfirmed => Problems.Problem(
+                StatusCodes.Status409Conflict, "order-not-confirmed", "The order is not confirmed: it has no fulfillment snapshot."),
+            _ => throw new InvalidOperationException($"No answer is defined for {result.Outcome}."),
+        };
+    }
 
     private static async Task<IResult> CancelAsync(HttpContext httpContext, Guid orderId, CancelOrderHandler handler)
     {

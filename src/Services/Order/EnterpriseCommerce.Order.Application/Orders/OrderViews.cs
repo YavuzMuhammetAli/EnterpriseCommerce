@@ -83,6 +83,43 @@ public sealed record OrderSummaryView(
 /// <summary>The order an idempotency key created, with the fingerprint of the request that created it.</summary>
 public sealed record IdempotentCheckout(OrderView Order, byte[] RequestFingerprint);
 
+/// <summary>One line of the fulfillment snapshot: what Fulfillment packs, with no price (ADR-038 section 1).</summary>
+public sealed record FulfillmentSnapshotLine(
+    int LineNumber,
+    Guid ProductId,
+    Guid VariantId,
+    string Sku,
+    string Name,
+    IReadOnlyList<VariantOption> Options,
+    int Quantity);
+
+/// <summary>
+/// A confirmed order as Fulfillment reads it (ADR-038 section 1): the merchant, the customer subject and the lines,
+/// and no price, payment or reservation.
+/// </summary>
+public sealed record FulfillmentSnapshotView(
+    Guid OrderId,
+    Guid TenantId,
+    string OrderNumber,
+    string CustomerSubject,
+    string Currency,
+    DateTimeOffset ConfirmedAt,
+    int OrderVersion,
+    IReadOnlyList<FulfillmentSnapshotLine> Lines);
+
+/// <summary>What the snapshot read found.</summary>
+public enum FulfillmentSnapshotOutcome
+{
+    Found,
+    NotFound,
+
+    /// <summary>The order exists in another status: only <c>Confirmed</c> has a snapshot.</summary>
+    NotConfirmed,
+}
+
+/// <summary>The answer of the snapshot read: the snapshot only when the order is <c>Confirmed</c>.</summary>
+public sealed record FulfillmentSnapshotResult(FulfillmentSnapshotOutcome Outcome, FulfillmentSnapshotView? Snapshot);
+
 /// <summary>The customer's reads. Every read is scoped by the customer subject: another customer's order is never found.</summary>
 public interface IOrderQueries
 {
@@ -92,4 +129,10 @@ public interface IOrderQueries
     Task<IdempotentCheckout?> FindByIdempotencyKeyAsync(string customerSubject, string idempotencyKey, CancellationToken cancellationToken);
 
     Task<Page<OrderSummaryView>> ListAsync(string customerSubject, PageRequest page, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The fulfillment snapshot of an order, for the allow-listed service caller (ADR-038 section 1). Unlike the
+    /// customer's reads, it is not scoped by a subject: the caller is a service, authorized by its client.
+    /// </summary>
+    Task<FulfillmentSnapshotResult> GetFulfillmentSnapshotAsync(Guid orderId, CancellationToken cancellationToken);
 }

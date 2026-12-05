@@ -1,5 +1,6 @@
 using EnterpriseCommerce.Order.Application.Common;
 using EnterpriseCommerce.Order.Application.Orders;
+using EnterpriseCommerce.Order.Domain.Orders;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseCommerce.Order.Infrastructure.Persistence;
@@ -32,6 +33,39 @@ internal sealed class OrderQueries(OrderDbContext context) : IOrderQueries
                 .AsSplitQuery()
                 .SingleOrDefaultAsync(o => o.CustomerSubject == customerSubject && o.IdempotencyKey == idempotencyKey, cancellationToken);
             return order is null ? null : new IdempotentCheckout(OrderView.Of(order), order.RequestFingerprint);
+        });
+
+    public Task<FulfillmentSnapshotResult> GetFulfillmentSnapshotAsync(Guid orderId, CancellationToken cancellationToken) =>
+        SqlServerErrors.GuardAsync("read fulfillment snapshot", async () =>
+        {
+            var order = await context.Orders.AsNoTracking()
+                .Include(o => o.Lines)
+                .Include(o => o.History)
+                .AsSplitQuery()
+                .SingleOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+            if (order is null)
+            {
+                return new FulfillmentSnapshotResult(FulfillmentSnapshotOutcome.NotFound, null);
+            }
+
+            var confirmedAt = order.History.Where(change => change.Status == OrderStatus.Confirmed).Select(change => (DateTimeOffset?)change.At).FirstOrDefault();
+            if (order.Status != OrderStatus.Confirmed || confirmedAt is null)
+            {
+                return new FulfillmentSnapshotResult(FulfillmentSnapshotOutcome.NotConfirmed, null);
+            }
+
+            return new FulfillmentSnapshotResult(
+                FulfillmentSnapshotOutcome.Found,
+                new FulfillmentSnapshotView(
+                    order.Id,
+                    order.MerchantTenantId,
+                    order.OrderNumber,
+                    order.CustomerSubject,
+                    order.Currency,
+                    confirmedAt.Value,
+                    order.Version,
+                    [.. order.Lines.OrderBy(line => line.LineNumber).Select(line => new FulfillmentSnapshotLine(
+                        line.LineNumber, line.ProductId, line.VariantId, line.Sku, line.Name, line.Options, line.Quantity))]));
         });
 
     public Task<Page<OrderSummaryView>> ListAsync(string customerSubject, PageRequest page, CancellationToken cancellationToken) =>

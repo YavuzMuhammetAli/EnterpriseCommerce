@@ -12,12 +12,14 @@ namespace EnterpriseCommerce.Order.Api.Security;
 /// <remarks>
 /// <para>
 /// One JWT bearer scheme validates every access token locally (<see cref="ResourceServerAuthentication"/>) and accepts
-/// only the customer audiences, <c>ec-storefront</c> by default: a merchant-portal, admin or service token fails
-/// validation and answers <c>401</c>. Order exposes no internal endpoint, so it accepts no service audience.
+/// the customer audiences, <c>ec-storefront</c> by default, and the service audience <c>order-api</c> of the one
+/// internal endpoint (ADR-038 section 1): a merchant-portal or admin token fails validation and answers <c>401</c>.
 /// </para>
 /// <para>
-/// The <see cref="CustomerPolicy"/> then requires a user token (<c>ec_ptype=user</c>, a subject, a client that is not a
-/// <c>svc-</c> client); any other token answers <c>403</c>. Every other endpoint requires an authenticated caller by
+/// The <see cref="CustomerPolicy"/> requires a user token of a customer audience (<c>ec_ptype=user</c>, a subject, a
+/// client that is not a <c>svc-</c> client), and the <see cref="FulfillmentSnapshotServicePolicy"/> requires the
+/// service audience, the scope and an allow-listed <c>svc-</c> client. A service token never reaches a customer route
+/// and a user token never reaches the internal one: both answer <c>403</c>. Every other endpoint requires an authenticated caller by
 /// default (fallback policy), so a new endpoint fails closed until it states its policy. An order is always the
 /// subject's own: no request value names an owner.
 /// </para>
@@ -27,24 +29,31 @@ internal static class OrderSecuritySetup
     /// <summary>An authenticated storefront customer.</summary>
     public const string CustomerPolicy = "customer";
 
+    /// <summary>The allow-listed service caller of the internal fulfillment snapshot.</summary>
+    public const string FulfillmentSnapshotServicePolicy = "fulfillment-snapshot-service";
+
     public static WebApplicationBuilder AddOrderSecurity(this WebApplicationBuilder builder)
     {
         var authentication = builder.Configuration.GetSection(OrderAuthenticationSettings.SectionName).Get<OrderAuthenticationSettings>()
             ?? new OrderAuthenticationSettings();
 
-        var problems = authentication.Validate(builder.Environment.IsDevelopment()).ToList();
+        var snapshots = builder.Configuration.GetSection(FulfillmentSnapshotSettings.SectionName).Get<FulfillmentSnapshotSettings>()
+            ?? new FulfillmentSnapshotSettings();
+
+        var problems = authentication.Validate(builder.Environment.IsDevelopment()).Concat(snapshots.Validate()).ToList();
         if (problems.Count > 0)
         {
             throw new InvalidOperationException($"Invalid Order security configuration: {string.Join(" ", problems)}");
         }
 
+        var snapshotClients = snapshots.AllowedClientIds.ToHashSet(StringComparer.Ordinal);
         var userAudiences = authentication.EffectiveUserAudiences;
         builder.Services.AddSingleton(new CustomerAudiences(userAudiences));
 
         builder.Services.AddResourceServerJwtBearer(new ResourceServerTokenSettings(
             authentication.Issuer!,
             authentication.MetadataAddress,
-            [.. userAudiences],
+            [authentication.ServiceAudience, .. userAudiences],
             RequireHttpsMetadata: !builder.Environment.IsDevelopment()));
 
         builder.Services.AddAuthorizationBuilder()
@@ -52,7 +61,15 @@ internal static class OrderSecuritySetup
             .AddPolicy(CustomerPolicy, policy => policy
                 .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
                 .RequireAuthenticatedUser()
-                .RequireAssertion(context => CustomerSubjectOf(context.User, userAudiences) is not null));
+                .RequireAssertion(context => CustomerSubjectOf(context.User, userAudiences) is not null))
+            .AddPolicy(FulfillmentSnapshotServicePolicy, policy => policy
+                .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                    CallerClaims.HasAudience(context.User, authentication.ServiceAudience)
+                    && CallerClaims.HasScope(context.User, FulfillmentSnapshotSettings.Scope)
+                    && CallerClaims.ServiceClientOf(context.User) is { } client
+                    && snapshotClients.Contains(client)));
 
         return builder;
     }

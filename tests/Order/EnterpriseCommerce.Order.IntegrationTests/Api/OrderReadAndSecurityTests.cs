@@ -30,7 +30,7 @@ public sealed class OrderReadAndSecurityTests(OrderApiFixture fixture) : IClassF
     }
 
     public static TheoryData<string> RejectedTokens() =>
-        ["merchant-portal audience", "admin audience", "service token", "expired", "wrong typ", "unknown key", "other issuer", "garbage"];
+        ["merchant-portal audience", "admin audience", "payment service token", "expired", "wrong typ", "unknown key", "other issuer", "garbage"];
 
     [Theory]
     [MemberData(nameof(RejectedTokens))]
@@ -40,7 +40,7 @@ public sealed class OrderReadAndSecurityTests(OrderApiFixture fixture) : IClassF
         {
             "merchant-portal audience" => fixture.Tokens.CreateToken(TokenSpec.Customer("someone") with { Audiences = [TestTokenIssuer.MerchantAudience], ClientId = "bff-merchant" }),
             "admin audience" => fixture.Tokens.CreateToken(TokenSpec.Customer("someone") with { Audiences = ["ec-admin"], ClientId = "bff-admin" }),
-            "service token" => fixture.Tokens.CreateToken(new TokenSpec { Subject = "svc-order", ClientId = "svc-order", PrincipalType = "service", Audiences = ["order-api"], Scope = "svc.order" }),
+            "payment service token" => fixture.Tokens.CreateToken(new TokenSpec { Subject = "svc-order", ClientId = "svc-order", PrincipalType = "service", Audiences = ["payment-api"], Scope = "svc.order" }),
             "expired" => fixture.Tokens.CreateToken(TokenSpec.Customer("someone") with { ExpiresIn = TimeSpan.FromMinutes(-5) }),
             "wrong typ" => fixture.Tokens.CreateToken(TokenSpec.Customer("someone") with { TokenType = "JWT" }),
             "unknown key" => fixture.Tokens.CreateToken(TokenSpec.Customer("someone") with { SignWithUnknownKey = true }),
@@ -54,7 +54,7 @@ public sealed class OrderReadAndSecurityTests(OrderApiFixture fixture) : IClassF
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    public static TheoryData<string> NotCustomers() => ["service principal", "svc client", "no principal type"];
+    public static TheoryData<string> NotCustomers() => ["service principal", "svc client", "no principal type", "order service token"];
 
     [Theory]
     [MemberData(nameof(NotCustomers))]
@@ -65,6 +65,8 @@ public sealed class OrderReadAndSecurityTests(OrderApiFixture fixture) : IClassF
             "service principal" => TokenSpec.Customer("svc-anything") with { PrincipalType = "service", ClientId = "svc-anything" },
             "svc client" => TokenSpec.Customer("someone") with { ClientId = "svc-anything" },
             "no principal type" => TokenSpec.Customer("someone") with { PrincipalType = null },
+            // The service audience is accepted by the scheme (the internal endpoint), but never by a customer route.
+            "order service token" => new TokenSpec { Subject = "svc-fulfillment", ClientId = "svc-fulfillment", PrincipalType = "service", Audiences = ["order-api"], Scope = "svc.order.fulfillment-snapshots" },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 

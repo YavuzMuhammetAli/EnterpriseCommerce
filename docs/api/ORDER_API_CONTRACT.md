@@ -23,6 +23,7 @@ The HTTP API of the Order service. The cross-service conventions (problem detail
 | `GET /api/v1/orders/{orderId}` | Storefront customer | [5](#5-read-an-order) |
 | `POST /api/v1/orders/{orderId}/payment` | Storefront customer | [6a](#6a-pay-for-an-order) |
 | `POST /api/v1/orders/{orderId}/cancel` | Storefront customer | [6](#6-cancel-an-order) |
+| `GET /internal/v1/orders/{orderId}/fulfillment-snapshot` | Service client `svc-fulfillment` (allow-listed) | [8](#8-gateway) |
 | `GET /health`, `/health/live`, `/health/ready`, `/health/outbox`, `/health/consumer`, `/health/checkout` | Anonymous | [ORDER_OPERATIONS.md section 3](../operations/ORDER_OPERATIONS.md#3-health) |
 
 **Rules for every endpoint:**
@@ -38,11 +39,11 @@ The HTTP API of the Order service. The cross-service conventions (problem detail
   - It is echoed on the response and added to every problem.
   - It is propagated to Cart, Catalog and Inventory, and carried in Order's events.
 - **Errors** are RFC 9457 problem details with `type` `https://errors.enterprisecommerce.example/order/<code>` (section 7). They never carry exception, SQL or dependency details.
-- **No internal endpoint exists.** Nothing about the checkout saga or the Inventory reservation is exposed.
+- **One internal endpoint exists:** the fulfillment snapshot for Fulfillment (section 8, [ADR-038](../decisions/ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md)). Nothing about the checkout saga or the Inventory reservation is exposed.
 
 ## 2. Authorization
 
-Every endpoint needs a **storefront user token**, the same rule as Cart's:
+Every customer endpoint needs a **storefront user token**, the same rule as Cart's (the internal endpoint of section 8 has its own rule):
 
 - audience `ec-storefront` (`Order:Authentication:UserAudiences`)
 - `ec_ptype=user`
@@ -51,8 +52,8 @@ Every endpoint needs a **storefront user token**, the same rule as Cart's:
 
 What is refused:
 
-- **`401`:** no token, another audience (a merchant-portal `ec-merchant` token, or a service token), another issuer, an unknown signing key, an expired token, or a token that is not `at+jwt`.
-- **`403`:** a token of an allowed audience that is not a customer's user token.
+- **`401`:** no token, another audience (a merchant-portal `ec-merchant` token, or a service token of another service), another issuer, an unknown signing key, an expired token, or a token that is not `at+jwt`.
+- **`403`:** a token of an allowed audience that is not a customer's user token. This includes a service token of Order's own audience `order-api`, which only the internal endpoint accepts.
 - **Ignored:** tenant, role or customer claims a token might carry. The Gateway does not authorize; Order does, on every request.
 
 ## 3. Check out the cart
@@ -231,6 +232,7 @@ What is refused:
 | `404` | `order-not-found` | No such order of the caller |
 | `409` | `cart-version-mismatch`, `cart-has-unavailable-items`, `price-changed`, `cart-already-checked-out` | Section 3 |
 | `409` | `order-not-cancellable` | Section 6 |
+| `409` | `order-not-confirmed` | Section 8: the internal snapshot of an order that is not `Confirmed` |
 | `409` | `order-not-payable`, `payment-already-requested`, `payment-window-elapsed` | Section 6a |
 | `409` | `concurrency-conflict` | Concurrent changes to the order kept winning. Read it and try again. |
 | `413` | (RFC 9110 `#section-15.5.14`) | The body is over 256 KiB |
@@ -243,7 +245,23 @@ Every problem has `type`, `title`, `status`, `instance` (`"<METHOD> <path>"`), `
 ## 8. Gateway
 
 - **Development:** the Gateway routes `/api/v1/orders/**` on `localhost:7000` to the service (port 7106).
-- **Internal paths are never routed:** every `/internal/**` path answers `404` at the Gateway. Order has no internal endpoint.
+- **Internal paths are never routed:** every `/internal/**` path answers `404` at the Gateway. Order's one internal endpoint is called by Fulfillment directly (service to service).
+
+### The fulfillment snapshot (internal)
+
+`GET /internal/v1/orders/{orderId}/fulfillment-snapshot` ([ADR-038](../decisions/ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md) section 1). It lets Fulfillment fetch what to pack for a confirmed order, because `OrderConfirmed` carries neither the lines nor the customer subject.
+
+- **Caller:** a service token (`ec_ptype=service`) with
+  - audience `order-api` (`Order:Authentication:ServiceAudience`)
+  - scope `svc.order.fulfillment-snapshots`
+  - a client in `Order:FulfillmentSnapshots:AllowedClientIds`: **empty by default, which denies everyone**; only `svc-` client IDs are accepted, and a different entry refuses the startup. Deployment configuration adds `svc-fulfillment`.
+- **Refused:** `401` for no token or a token that fails validation (another audience, issuer, key, expiry), `403` for a user token, a missing scope or a client outside the allow-list.
+- **Answers:**
+  - `200` with the body below and `Cache-Control: no-store` (so does every problem of this endpoint)
+  - `404 order-not-found`: no such order
+  - `409 order-not-confirmed`: the order exists in another status. `Confirmed` is the only status with a snapshot.
+- **Body:** `orderId`, `tenantId` (the merchant), `orderNumber`, `customerSubject`, `currency`, `confirmedAtUtc`, `orderVersion` and `lines[]` (`lineNumber`, `productId`, `variantId`, `sku`, `name`, `options[{key,value}]`, `quantity`), in line order. It carries no price, total, payment, reservation, image or idempotency data. The lines are the order's immutable snapshots, so a repeated call returns identical content.
+- **The subject** crosses this one authenticated call and is never logged or put in a message.
 
 ## 9. Not provided
 

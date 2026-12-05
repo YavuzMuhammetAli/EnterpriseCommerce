@@ -105,3 +105,48 @@ internal sealed record OrderSummaryResponse(
     DateTimeOffset UpdatedAt);
 
 internal sealed record OrderPageResponse(IReadOnlyList<OrderSummaryResponse> Items, int Page, int PageSize, long TotalCount);
+
+internal sealed record FulfillmentSnapshotLineResponse(
+    int LineNumber,
+    Guid ProductId,
+    Guid VariantId,
+    string Sku,
+    string Name,
+    IReadOnlyList<OptionResponse> Options,
+    int Quantity);
+
+/// <summary>
+/// The internal fulfillment snapshot (ORDER_API_CONTRACT.md section 8, ADR-038 section 1): no price, total, payment or
+/// reservation. It carries the customer subject, which no event may.
+/// </summary>
+internal sealed record FulfillmentSnapshotResponse(
+    Guid OrderId,
+    Guid TenantId,
+    string OrderNumber,
+    string CustomerSubject,
+    string Currency,
+    DateTimeOffset ConfirmedAtUtc,
+    int OrderVersion,
+    IReadOnlyList<FulfillmentSnapshotLineResponse> Lines)
+{
+    public static FulfillmentSnapshotResponse From(FulfillmentSnapshotView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        return new FulfillmentSnapshotResponse(
+            view.OrderId,
+            view.TenantId,
+            view.OrderNumber,
+            view.CustomerSubject,
+            view.Currency,
+            view.ConfirmedAt.ToUniversalTime(),
+            view.OrderVersion,
+            [.. view.Lines.Select(line => new FulfillmentSnapshotLineResponse(
+                line.LineNumber,
+                line.ProductId,
+                line.VariantId,
+                line.Sku,
+                line.Name,
+                [.. line.Options.Select(option => new OptionResponse(option.Key, option.Value))],
+                line.Quantity))]);
+    }
+}

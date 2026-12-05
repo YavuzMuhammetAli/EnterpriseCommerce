@@ -38,6 +38,9 @@ public class OrderApiFixture : IAsyncLifetime
         File.WriteAllText(_keyPath, rsa.ExportPkcs8PrivateKeyPem());
     }
 
+    /// <summary>The service client the fixture's host allow-lists for the fulfillment snapshot.</summary>
+    public const string FulfillmentClient = "svc-fulfillment";
+
     public SqlServerTestDatabase Database { get; } = new();
 
     public TestTokenIssuer Tokens { get; } = new();
@@ -54,7 +57,7 @@ public class OrderApiFixture : IAsyncLifetime
     public virtual async ValueTask InitializeAsync() => await Database.InitializeAsync();
 
     /// <summary>A host with the fixture settings; <paramref name="configure"/> may override any of them.</summary>
-    public WebApplicationFactory<Program> CreateFactory(Action<IWebHostBuilder>? configure = null) =>
+    public WebApplicationFactory<Program> CreateFactory(Action<IWebHostBuilder>? configure = null, bool allowFulfillmentClient = true) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
@@ -72,6 +75,11 @@ public class OrderApiFixture : IAsyncLifetime
             builder.UseSetting("Order:Payment:BaseAddress", StubServices.PaymentAddress.AbsoluteUri);
             builder.UseSetting("Order:Payment:Timeout", "00:00:01");
             builder.UseSetting("Order:Saga:Enabled", "false");
+            if (allowFulfillmentClient)
+            {
+                builder.UseSetting("Order:FulfillmentSnapshots:AllowedClientIds:0", FulfillmentClient);
+            }
+
             builder.UseSetting("Order:Checkout:InitialBackoff", "00:00:00.010");
             builder.UseSetting("Order:Checkout:MaxBackoff", "00:00:00.050");
             configure?.Invoke(builder);
@@ -141,6 +149,10 @@ public class OrderApiFixture : IAsyncLifetime
 
         return client;
     }
+
+    /// <summary>A service token for the internal fulfillment snapshot; every claim can be overridden to test a refusal.</summary>
+    public string FulfillmentToken(string client = FulfillmentClient, string scope = "svc.order.fulfillment-snapshots", string audience = "order-api") =>
+        Tokens.CreateToken(new TokenSpec { Subject = client, ClientId = client, PrincipalType = "service", Audiences = [audience], Scope = scope });
 
     /// <summary>A storefront customer's token for <paramref name="subject"/>.</summary>
     public string CustomerToken(string subject) => Tokens.CreateToken(TokenSpec.Customer(subject));

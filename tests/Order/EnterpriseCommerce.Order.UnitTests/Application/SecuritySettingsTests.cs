@@ -49,4 +49,31 @@ public sealed class SecuritySettingsTests
         Assert.Contains(problems, problem => problem.Contains("MetadataAddress", StringComparison.Ordinal));
         Assert.Contains(problems, problem => problem.Contains("UserAudiences", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void TheServiceAudience_IsOrderApi_AndCannotBeAUserAudience()
+    {
+        var defaults = new OrderAuthenticationSettings { Issuer = "https://identity.example/" };
+        var clash = new OrderAuthenticationSettings { Issuer = "https://identity.example/", UserAudiences = ["order-api"] };
+        var empty = new OrderAuthenticationSettings { Issuer = "https://identity.example/", ServiceAudience = " " };
+
+        Assert.Equal("order-api", defaults.ServiceAudience);
+        Assert.Empty(defaults.Validate(isDevelopment: false));
+        Assert.NotEmpty(clash.Validate(isDevelopment: false));
+        Assert.Contains(empty.Validate(isDevelopment: false), problem => problem.Contains("ServiceAudience", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheFulfillmentSnapshotAllowList_IsEmptyByDefault_AndAcceptsOnlySvcClients()
+    {
+        Assert.Empty(new FulfillmentSnapshotSettings().AllowedClientIds);
+        Assert.Empty(new FulfillmentSnapshotSettings().Validate());
+        Assert.Empty(new FulfillmentSnapshotSettings { AllowedClientIds = ["svc-fulfillment"] }.Validate());
+        Assert.Equal("svc.order.fulfillment-snapshots", FulfillmentSnapshotSettings.Scope);
+
+        foreach (var entry in new[] { "svc-", "bff-storefront", "", "SVC-fulfillment" })
+        {
+            Assert.NotEmpty(new FulfillmentSnapshotSettings { AllowedClientIds = [entry] }.Validate());
+        }
+    }
 }
