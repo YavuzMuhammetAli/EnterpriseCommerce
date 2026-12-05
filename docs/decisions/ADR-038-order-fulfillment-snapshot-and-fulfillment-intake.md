@@ -145,7 +145,8 @@ Adding the lines (and the subject) to `OrderConfirmed` was rejected for three in
   | none | A `Closed` intake is inserted (the **tombstone**). A later `OrderConfirmed` for the order is a no-op. |
   | `AwaitingSnapshot` | `Closed`. A worker holding a lease discards its snapshot at its final re-lock (section 3). |
   | `Fulfilled` | The fulfillment is locked and the closure rules of ADR-037 section 6 apply: `Cancelled` and `FulfillmentCancelled` before dispatch, the intervention flag after |
-  | `Closed`, `Rejected`, another tenant's | No effect (another tenant: logged at Warning). The record is still written. |
+  | `Rejected` | `Closed`: a closed order is never fetched again, and the operator requeue (section 7) applies to `Rejected` only |
+  | `Closed`, another tenant's | No effect (another tenant: logged at Warning). The record is still written. |
 
 - **A tombstone is written for every unconfirmed order that closes,** because every such closure finds no intake: each cancelled order and each expired checkout (an abandoned payment window, an expired reservation) produces one. **Tombstones will therefore outnumber fulfillments,** since many checkouts never reach `Confirmed`.
 - **Tombstones are never deleted in Phase 9.** Each is one small row, and its retention is a production gate with the fulfillments' (PHASE_9_FULFILLMENT.md section 9). The gate must bound a tombstone's lifetime by the **longest possible replay window:** the source topic's retention (7 days), the dead-letter topic's (14 days) and a redrive margin. A tombstone deleted earlier could let a replayed `OrderConfirmed` create a fulfillment for a closed order. The cleanup is not implemented in Phase 9.

@@ -126,8 +126,8 @@ Fulfillment is the first service to accept both `ec-merchant` and `ec-storefront
 
 ### 8. Concurrency and idempotency
 
-- **`If-Match` is mandatory on every merchant write.** A missing header answers `428 precondition-required`, and a stale, malformed, weak or wildcard tag answers `412 precondition-failed` (Catalog's `EntityTags` rule, ADR-024 section 14). A successful write returns the new `ETag`.
-- **A repeat whose target already holds** (section 3) answers `200` with the current representation **even when its tag is stale**, because the most common cause of a stale tag on such a request is a lost answer to the first, successful request. The header must still be present (`428` otherwise). This is the only case in which a tag is not compared.
+- **`If-Match` is mandatory on every merchant write.** A missing header answers `428 precondition-required`, and a malformed, weak or wildcard tag, or a stale one, answers `412 precondition-failed` (Catalog's `EntityTags` rule, ADR-024 section 14). A successful write returns the new `ETag`.
+- **A repeat whose target already holds** (section 3) answers `200` with the current representation **even when its well-formed, strong tag is stale**, because the most common cause of a stale tag on such a request is a lost answer to the first, successful request. The header must still be present (`428` otherwise), and a malformed, weak or wildcard tag is a client bug and always answers `412`, even for a repeat. A stale tag on a repeat is the only case in which a well-formed tag is not compared.
 - **Locking.** Every write goes through `IFulfillmentWriteGate`, copied from Payment's `PaymentWriteGate` (ADR-034 section 6):
   - ReadCommitted, `SET LOCK_TIMEOUT 5000`
   - a locking read of the fulfillment row (`UPDLOCK, HOLDLOCK, ROWLOCK`), re-read and decided under the lock
@@ -157,7 +157,7 @@ Fulfillment is the first service to accept both `ec-merchant` and `ec-storefront
 
 - **Deployment.** Fulfillment follows the repository convention: `dotnet run` on `https://localhost:7108` and `http://localhost:5108`, its own `FulfillmentDatabase` on the shared `sqlserver` container, and its topics in `kafka/topics.txt`. **There is no API container and no Dockerfile** (owner decision; Compose holds infrastructure only).
 - **Health:** `/health/live`, `/health/ready` (the database is reachable and every migration is applied), `/health/outbox`, `/health/consumer` and `/health/intake`. Kafka is never part of readiness, and only readiness takes the service out of rotation.
-- **Meter `EnterpriseCommerce.Fulfillment`,** with bounded tags only, never an ID: `fulfillment.created`, `fulfillment.transitions{action,outcome}`, `fulfillment.conflicts{action}`, `fulfillment.closures{effect}`, `fulfillment.intake.attempts{outcome}`, `fulfillment.intake.pending` and `fulfillment.intake.oldest_pending_age_seconds`.
+- **Meter `EnterpriseCommerce.Fulfillment`,** with bounded tags only, never an ID: `fulfillment.created`, `fulfillment.transitions{action,outcome}`, `fulfillment.conflicts{action}`, `fulfillment.closures{fact,effect}`, `fulfillment.intake.attempts{outcome}`, `fulfillment.intake.pending` and `fulfillment.intake.oldest_pending_age_seconds`.
 - **Logs:** `LoggerMessage` events in the range 8000 to 8199, which no service uses (checked against `src` before choosing). Never a token, a subject, a note or a request body.
 - **Retention:** the outbox (7 days) and the processed events (30 days) use the building block's existing cleanup. **Fulfillments, lines, shipments, history and intakes have no destructive retention in Phase 9.** Their retention is a documented production gate (PHASE_9_FULFILLMENT.md section 9).
 

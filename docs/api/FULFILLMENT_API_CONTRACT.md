@@ -80,10 +80,10 @@ The permission comes from the role in Tenant & Merchant's verdict (ADR-037 secti
 - **Reads** return `ETag: "<version>"`. The version increases by one with every change of the fulfillment, **including changes that emit no event** (a start, a packing, a shipment registration, a tracking update).
 - **Every merchant write requires `If-Match: "<version>"`.**
   - **No header:** `428 precondition-required`.
-  - **A malformed, weak (`W/`) or wildcard tag, or a version that is not current:** `412 precondition-failed`.
+  - **A malformed, weak (`W/`) or wildcard tag, or a version that is not current:** `412 precondition-failed`. A malformed, weak or wildcard tag is always `412`, even on a repeat.
   - A successful write answers `200` with the new representation and the new `ETag`.
 - **A repeat whose target state already holds is not an error.** Starting a fulfillment that is already `Preparing`, packing one that is `Packed`, dispatching one that is `Shipped`, confirming the delivery of one that is `Delivered`, and a shipment or tracking write that equals the current content, all answer **`200` with the current representation and change nothing:** no history row, no version increase, no event.
-  - **A stale tag does not turn such a repeat into a `412`,** because the usual cause is a lost answer to the first, successful request. The header must still be present (`428` otherwise).
+  - **A well-formed, strong but stale tag does not turn such a repeat into a `412`,** because the usual cause is a lost answer to the first, successful request. The header must still be present (`428` otherwise).
   - A repeat does not skip authorization: a role without the permission answers `403`.
 - **The order of checks** on a write:
   1. the token (`401`, `403`)
