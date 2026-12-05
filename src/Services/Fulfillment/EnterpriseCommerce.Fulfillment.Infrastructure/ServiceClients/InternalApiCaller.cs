@@ -24,7 +24,7 @@ internal sealed record InternalCallResult(JsonDocument? Body, InternalCallFailur
 }
 
 /// <summary>
-/// One authenticated <c>GET</c> to another service's internal API with a <c>svc-fulfillment</c> service token (ADR-038
+/// One authenticated <c>GET</c> (or <c>POST</c>) to another service's internal API with a <c>svc-fulfillment</c> service token (ADR-038
 /// section 3): the token is renewed and the call retried once after a <c>401</c>, and the <c>X-Correlation-ID</c> is
 /// propagated. It never throws for a remote failure: the caller maps every failure to its own answer. It never logs; the
 /// caller logs without the body or the token. A copy of Inventory's caller, for <c>GET</c> and with the problem type.
@@ -33,13 +33,39 @@ internal static class InternalApiCaller
 {
     private const string CorrelationHeader = "X-Correlation-ID";
 
-    public static async Task<InternalCallResult> GetAsync(
+    public static Task<InternalCallResult> GetAsync(
         HttpClient httpClient,
         FulfillmentServiceTokenProvider tokens,
         string scope,
         Uri? baseAddress,
         bool serviceClientSpecified,
         string relativePath,
+        string? correlationId,
+        CancellationToken cancellationToken) =>
+        SendAsync(httpClient, tokens, scope, baseAddress, serviceClientSpecified, HttpMethod.Get, relativePath, null, correlationId, cancellationToken);
+
+    /// <summary>The same call with <c>POST</c> and a JSON body (Tenant &amp; Merchant's membership verification).</summary>
+    public static Task<InternalCallResult> PostAsync(
+        HttpClient httpClient,
+        FulfillmentServiceTokenProvider tokens,
+        string scope,
+        Uri? baseAddress,
+        bool serviceClientSpecified,
+        string relativePath,
+        object body,
+        string? correlationId,
+        CancellationToken cancellationToken) =>
+        SendAsync(httpClient, tokens, scope, baseAddress, serviceClientSpecified, HttpMethod.Post, relativePath, body, correlationId, cancellationToken);
+
+    private static async Task<InternalCallResult> SendAsync(
+        HttpClient httpClient,
+        FulfillmentServiceTokenProvider tokens,
+        string scope,
+        Uri? baseAddress,
+        bool serviceClientSpecified,
+        HttpMethod method,
+        string relativePath,
+        object? body,
         string? correlationId,
         CancellationToken cancellationToken)
     {
@@ -60,7 +86,12 @@ internal static class InternalApiCaller
                 return new InternalCallResult(null, InternalCallFailure.NoToken, null, null, exception);
             }
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseAddress, relativePath));
+            using var request = new HttpRequestMessage(method, new Uri(baseAddress, relativePath));
+            if (body is not null)
+            {
+                request.Content = System.Net.Http.Json.JsonContent.Create(body);
+            }
+
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             if (correlationId is { Length: > 0 })
             {
@@ -93,9 +124,9 @@ internal static class InternalApiCaller
                     if (response.StatusCode == HttpStatusCode.OK)
                     {
                         // The caller owns and disposes the body of a 200.
-                        var body = json;
+                        var answer = json;
                         json = null;
-                        return new InternalCallResult(body, InternalCallFailure.None, 200, null, null);
+                        return new InternalCallResult(answer, InternalCallFailure.None, 200, null, null);
                     }
 
                     var type = json.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty("type", out var problemType) && problemType.ValueKind == JsonValueKind.String

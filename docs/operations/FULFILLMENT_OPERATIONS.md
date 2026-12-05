@@ -41,6 +41,8 @@ Every section is validated at startup.
 | `Fulfillment:Intake:StaleAfter`, `BacklogInterval` | 10 min, 15 s | The age at which `/health/intake` is `Degraded`, and how often the backlog is counted. |
 | `Fulfillment:ServiceClient:*` | Development: optional | `TokenEndpoint`, `Issuer`, `PrivateKeyPath`, `ClientId` (default `svc-fulfillment`; must start with `svc-`). Required outside Development. A `private_key_jwt` client; one token per scope. |
 | `Fulfillment:OrderSnapshots:BaseAddress` | Development: `https://localhost:7106/` | Order's own HTTPS address, with a trailing slash. Required outside Development. |
+| `Fulfillment:MembershipVerification:BaseAddress` | Development: `https://localhost:7102/` | Tenant & Merchant's own HTTPS address, with a trailing slash. Required outside Development. Merchant requests answer `503 membership-unavailable` without it. Tenant & Merchant needs `svc-fulfillment` in `TenantMerchant:MembershipVerification:AllowedClientIds`. The verdict is never cached. |
+| `Fulfillment:Authentication:MerchantAudiences`, `CustomerAudiences` | `ec-merchant`, `ec-storefront` | One JWT scheme per group; a token of the other audience answers `401`. |
 | `Fulfillment:Kafka:*` | | The broker connection, shared by the relay and the consumer. Outside Development only mutual TLS is accepted, as for every service. |
 | `Fulfillment:Outbox:*` | topic `fulfillment.events` | The relay (shared block, ADR-023). |
 | `Fulfillment:Consumer:*` | topic `order.events`, group `fulfillment.orders`, dead letters `fulfillment.orders.dlt` | The consumer (shared block, ADR-033 section 4). |
@@ -91,7 +93,9 @@ The relay and the consumer have their own meters, `EnterpriseCommerce.Fulfillmen
 | 8042 | Warning | A closure arrived after dispatch: the fulfillment is flagged for intervention |
 | 8050, 8051, 8052 | Warning | The worker is disabled; a worker cycle failed; a claim or a step failed on the database |
 | 8060 | Warning | No usable snapshot from Order; the intake is retried with backoff |
-| 8090, 8091 | Error | An unhandled exception; the database was unavailable for a request (`503`) |
+| 8070 | Warning | No membership verdict from Tenant & Merchant: merchant requests fail closed (`503`) |
+| 8010, 8011, 8012 | Warning | A merchant was denied (no membership, or a role without the permission); a role unknown to Fulfillment |
+| 8090, 8091, 8092 | Error | An unhandled exception; the database was unavailable for a request (`503`); a dependency (Tenant & Merchant) was unavailable for a request (`503`) |
 
 No log carries a customer subject, a token, a request body or a line's content.
 

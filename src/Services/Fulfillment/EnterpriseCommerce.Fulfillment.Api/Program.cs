@@ -1,5 +1,6 @@
 using EnterpriseCommerce.Fulfillment.Api.Diagnostics;
 using EnterpriseCommerce.Fulfillment.Api.ExceptionHandling;
+using EnterpriseCommerce.Fulfillment.Api.Fulfillments;
 using EnterpriseCommerce.Fulfillment.Api.Hosting;
 using EnterpriseCommerce.Fulfillment.Api.Security;
 using EnterpriseCommerce.Fulfillment.Application;
@@ -75,6 +76,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapFulfillmentHealthChecks();
+app.MapFulfillmentEndpoints();
 
 await app.RunAsync();
 

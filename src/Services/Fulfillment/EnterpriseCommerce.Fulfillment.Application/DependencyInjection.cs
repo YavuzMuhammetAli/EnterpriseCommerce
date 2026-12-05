@@ -1,3 +1,5 @@
+using EnterpriseCommerce.Fulfillment.Application.Authorization;
+using EnterpriseCommerce.Fulfillment.Application.Fulfillments;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -10,6 +12,11 @@ public static class DependencyInjection
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton(TimeProvider.System);
+
+        // Scoped: the authorizer uses the membership verifier, a typed HTTP client.
+        services.AddScoped<FulfillmentAccessAuthorizer>();
+        services.AddScoped<FulfillmentCommands>();
+        services.AddScoped<FulfillmentQueryService>();
         return services;
     }
 }

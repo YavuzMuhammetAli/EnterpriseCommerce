@@ -1,3 +1,4 @@
+using EnterpriseCommerce.Fulfillment.Application.Authorization;
 using EnterpriseCommerce.BuildingBlocks.Messaging;
 using EnterpriseCommerce.BuildingBlocks.Messaging.Consumption;
 using EnterpriseCommerce.Fulfillment.Application.Common;
@@ -98,6 +99,15 @@ public static class DependencyInjection
                 $"{OrderSnapshotOptions.Section} is invalid (ADR-038): see FULFILLMENT_OPERATIONS.md section 2 for the required values.")
             .ValidateOnStart();
 
+        services.AddOptions<MembershipVerificationOptions>()
+            .Bind(configuration.GetSection(MembershipVerificationOptions.Section))
+            .Validate<IHostEnvironment>(
+                (options, environment) => !options.Validate(
+                    environment.IsDevelopment(),
+                    (configuration.GetSection(ServiceClientOptions.SectionName).Get<ServiceClientOptions>() ?? new ServiceClientOptions()).IsSpecified).Any(),
+                $"{MembershipVerificationOptions.Section} is invalid (ADR-025): see FULFILLMENT_OPERATIONS.md section 2 for the required values.")
+            .ValidateOnStart();
+
         services.AddSingleton<FulfillmentServiceTokenProvider>();
         services.AddHttpClient(FulfillmentServiceTokenProvider.HttpClientName, (provider, client) =>
             client.Timeout = provider.GetRequiredService<IOptions<ServiceClientOptions>>().Value.Timeout);
@@ -106,6 +116,8 @@ public static class DependencyInjection
             client.Timeout = provider.GetRequiredService<IOptions<OrderSnapshotOptions>>().Value.Timeout;
             client.MaxResponseContentBufferSize = OrderSnapshotOptions.MaxResponseBytes;
         });
+        services.AddHttpClient<IMembershipVerifier, TenantMerchantMembershipVerifier>((provider, client) =>
+            client.Timeout = provider.GetRequiredService<IOptions<MembershipVerificationOptions>>().Value.Timeout);
         services.AddScoped<IntakeProcessor>();
     }
 }

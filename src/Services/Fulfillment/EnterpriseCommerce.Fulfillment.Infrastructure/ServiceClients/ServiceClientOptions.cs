@@ -121,3 +121,14 @@ internal sealed class OrderSnapshotOptions : ServiceEndpointOptions
 
     protected override string SectionName => Section;
 }
+
+/// <summary>Tenant &amp; Merchant's internal membership verification (ADR-025). Section <c>Fulfillment:MembershipVerification</c>.</summary>
+internal sealed class MembershipVerificationOptions : ServiceEndpointOptions
+{
+    public const string Section = "Fulfillment:MembershipVerification";
+
+    /// <summary>The scope of Tenant &amp; Merchant's verification API (TENANT_MERCHANT_API_CONTRACT.md section 3.3).</summary>
+    public const string Scope = "svc.tenant-merchant.membership-verification";
+
+    protected override string SectionName => Section;
+}

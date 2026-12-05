@@ -1,3 +1,5 @@
+using EnterpriseCommerce.Fulfillment.Api.Common;
+using EnterpriseCommerce.Fulfillment.Application.Authorization;
 using EnterpriseCommerce.Fulfillment.Application.Common;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -8,7 +10,7 @@ namespace EnterpriseCommerce.Fulfillment.Api.ExceptionHandling;
 /// Last-resort handler for unhandled exceptions. Never leaks exception messages or stack traces to the client.
 /// </summary>
 /// <remarks>
-/// A database failure answers <c>503</c> with <c>Retry-After</c>, and nothing is reported as done
+/// A missing membership verdict answers <c>503 membership-unavailable</c> with <c>Retry-After</c> (ADR-025). A database failure answers <c>503</c> with <c>Retry-After</c>, and nothing is reported as done
 /// (FULFILLMENT_API_CONTRACT.md section 8): a caller repeats the request. Everything else becomes a generic <c>500</c>.
 /// </remarks>
 internal sealed partial class GlobalExceptionHandler(
@@ -50,6 +52,18 @@ internal sealed partial class GlobalExceptionHandler(
                 Type = "https://tools.ietf.org/html/rfc9110#section-15.6.4",
             };
         }
+        else if (exception is MembershipUnavailableException)
+        {
+            // The exception is not logged: its details are already logged, without the subject, by the membership client.
+            LogDependencyUnavailable(logger, "Tenant & Merchant", httpContext.Request.Method, httpContext.Request.Path);
+            httpContext.Response.Headers.RetryAfter = "5";
+            problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status503ServiceUnavailable,
+                Title = "Your merchant membership could not be verified right now. Try again later.",
+                Type = Problems.TypeBase + "membership-unavailable",
+            };
+        }
         else
         {
             LogUnhandledException(logger, exception, httpContext.Request.Method, httpContext.Request.Path);
@@ -69,6 +83,9 @@ internal sealed partial class GlobalExceptionHandler(
             ProblemDetails = problem,
         });
     }
+
+    [LoggerMessage(EventId = 8092, Level = LogLevel.Error, Message = "{Dependency} unavailable while processing {RequestMethod} {RequestPath}; answered 503")]
+    private static partial void LogDependencyUnavailable(ILogger logger, string dependency, string requestMethod, PathString requestPath);
 
     [LoggerMessage(EventId = 8090, Level = LogLevel.Error, Message = "Unhandled exception while processing {RequestMethod} {RequestPath}")]
     private static partial void LogUnhandledException(ILogger logger, Exception exception, string requestMethod, PathString requestPath);

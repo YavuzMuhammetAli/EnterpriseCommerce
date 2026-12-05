@@ -6,8 +6,8 @@ using System.Text.Json.Nodes;
 namespace EnterpriseCommerce.Fulfillment.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// Order's internal fulfillment snapshot and Identity's token endpoint, behind every HTTP client of the host, routed by
-/// host name. The answers have the real contract shape (ORDER_API_CONTRACT.md section 8), which Order's own suite pins
+/// Order's internal fulfillment snapshot, Tenant &amp; Merchant's membership verification and Identity's token endpoint,
+/// behind every HTTP client of the host, routed by host name. The answers have the real contract shape (ORDER_API_CONTRACT.md section 8), which Order's own suite pins
 /// against the real endpoint. Each order's answer can be set, failed or stalled on demand, and every call is recorded.
 /// </summary>
 public sealed class StubOrder : HttpMessageHandler
@@ -33,6 +33,29 @@ public sealed class StubOrder : HttpMessageHandler
 
     /// <summary>When set, the token endpoint answers this status instead of a token.</summary>
     public HttpStatusCode? RefuseTokens { get; set; }
+
+    public static readonly Uri TenantMerchantAddress = new("https://tenant-merchant.test/");
+    public const string MembershipScope = "svc.tenant-merchant.membership-verification";
+
+    private readonly ConcurrentDictionary<(Guid TenantId, string Subject), string> _members = new();
+    private int _membershipCalls;
+
+    /// <summary>Makes <paramref name="subject"/> an active member of the tenant with the role (an open string).</summary>
+    public void SetMember(Guid tenantId, string subject, string role) => _members[(tenantId, subject)] = role;
+
+    public void RemoveMember(Guid tenantId, string subject) => _members.TryRemove((tenantId, subject), out _);
+
+    public int MembershipCalls => Volatile.Read(ref _membershipCalls);
+
+    public string? LastMembershipCorrelationId { get; private set; }
+
+    /// <summary>When set, the verification answers this status with no verdict (a down or failing Tenant &amp; Merchant).</summary>
+    public HttpStatusCode? MembershipFailure { get; set; }
+
+    /// <summary>When set, the verification answers this raw JSON body with <c>200</c> instead of a verdict (a malformed one).</summary>
+    public string? MembershipRawAnswer { get; set; }
+
+    public void HealMembership() => (MembershipFailure, MembershipRawAnswer) = (null, null);
 
     public int CallsOf(Guid orderId) => Calls.Count(call => call.OrderId == orderId);
 
@@ -82,10 +105,16 @@ public sealed class StubOrder : HttpMessageHandler
         {
             Interlocked.Increment(ref _tokenRequests);
             var form = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
-            TokenScopes.Enqueue(form.Split('&').Select(pair => pair.Split('=')).Where(pair => pair[0] == "scope").Select(pair => Uri.UnescapeDataString(pair[1])).FirstOrDefault());
+            var scope = form.Split('&').Select(pair => pair.Split('=')).Where(pair => pair[0] == "scope").Select(pair => Uri.UnescapeDataString(pair[1])).FirstOrDefault();
+            TokenScopes.Enqueue(scope);
             return RefuseTokens is { } refused
                 ? new HttpResponseMessage(refused)
-                : Json(HttpStatusCode.OK, new JsonObject { ["access_token"] = "test-service-token", ["token_type"] = "Bearer", ["expires_in"] = 300 });
+                : Json(HttpStatusCode.OK, new JsonObject { ["access_token"] = "stub-token-" + scope, ["token_type"] = "Bearer", ["expires_in"] = 300 });
+        }
+
+        if (uri.Host == TenantMerchantAddress.Host)
+        {
+            return await MembershipAsync(request, uri, cancellationToken);
         }
 
         const string Marker = "/internal/v1/orders/";
@@ -107,6 +136,42 @@ public sealed class StubOrder : HttpMessageHandler
         }
 
         return _answers.TryGetValue(orderId, out var answer) ? answer() : ProblemResponse(HttpStatusCode.NotFound, TypeBase + "order-not-found");
+    }
+
+    private async Task<HttpResponseMessage> MembershipAsync(HttpRequestMessage request, Uri uri, CancellationToken cancellationToken)
+    {
+        const string Prefix = "/internal/v1/tenants/";
+        const string Suffix = "/membership-verifications";
+        if (request.Method != HttpMethod.Post || !uri.AbsolutePath.StartsWith(Prefix, StringComparison.Ordinal) || !uri.AbsolutePath.EndsWith(Suffix, StringComparison.Ordinal)
+            || !Guid.TryParse(uri.AbsolutePath[Prefix.Length..^Suffix.Length], out var tenantId))
+        {
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
+        Interlocked.Increment(ref _membershipCalls);
+        LastMembershipCorrelationId = request.Headers.TryGetValues("X-Correlation-ID", out var values) ? values.Single() : null;
+
+        // The verification must carry a token issued for its own scope.
+        if (request.Headers.Authorization is not { Scheme: "Bearer", Parameter: "stub-token-" + MembershipScope })
+        {
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }
+
+        if (MembershipFailure is { } failure)
+        {
+            return new HttpResponseMessage(failure);
+        }
+
+        if (MembershipRawAnswer is { } raw)
+        {
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(raw, Encoding.UTF8, "application/json") };
+        }
+
+        using var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+        var subject = body.RootElement.GetProperty("subjectId").GetString()!;
+        return _members.TryGetValue((tenantId, subject), out var role)
+            ? Json(HttpStatusCode.OK, new JsonObject { ["active"] = true, ["role"] = role })
+            : Json(HttpStatusCode.OK, new JsonObject { ["active"] = false, ["role"] = null });
     }
 
     private static HttpResponseMessage Json(HttpStatusCode status, JsonNode body) =>

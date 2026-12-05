@@ -2,7 +2,7 @@
 
 The HTTP API of the Fulfillment service. The cross-service conventions (problem details, `X-Correlation-ID`, paging, `ETag` and `If-Match`, the body limit) are in [README.md](README.md).
 
-- **Status:** designed in Phase 9 (2026-12-05) and **not yet implemented**. This document is the contract the implementation is built and tested against, and it changes with it.
+- **Status:** designed in Phase 9 (2026-12-05) and **implemented in Phase 9 M5**. This document is the contract the implementation is built and tested against (`tests/Fulfillment/EnterpriseCommerce.Fulfillment.IntegrationTests/Api/FulfillmentApiTests.cs`).
 - **Decisions:**
   - [ADR-037](../decisions/ADR-037-fulfillment-service-design.md): the design
   - [ADR-038](../decisions/ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md): how a fulfillment is created
@@ -27,7 +27,7 @@ The HTTP API of the Fulfillment service. The cross-service conventions (problem 
 | `POST .../fulfillments/{fulfillmentId}/dispatch` | Merchant member | `ProcessFulfillments` | [6](#6-dispatch-and-confirm-delivery) |
 | `POST .../fulfillments/{fulfillmentId}/delivery` | Merchant member | `ConfirmDelivery` | [6](#6-dispatch-and-confirm-delivery) |
 | `GET /api/v1/fulfillment/orders/{orderId}` | Storefront customer | the owner | [7](#7-the-customers-view) |
-| `GET /health`, `/health/live`, `/health/ready`, `/health/outbox`, `/health/consumer`, `/health/intake` | Anonymous | none | FULFILLMENT_OPERATIONS.md (written with the operations milestone) |
+| `GET /health`, `/health/live`, `/health/ready`, `/health/outbox`, `/health/consumer`, `/health/intake` | Anonymous | none | [FULFILLMENT_OPERATIONS.md](../operations/FULFILLMENT_OPERATIONS.md) |
 
 **Rules for every endpoint:**
 
@@ -92,6 +92,7 @@ The permission comes from the role in Tenant & Merchant's verdict (ADR-037 secti
   4. the `If-Match` header (`428`)
   5. the fulfillment of that tenant (`404 fulfillment-not-found`)
   6. under the row lock: a repeat (`200`), then the tag (`412`), then the transition's legality (`409 invalid-transition`, or `409 shipment-required`)
+  - One exception to steps 2 and 3: **binding failures** of the body or the query (malformed JSON, an unknown member, a value of the wrong type) answer `400` before authorization, because ASP.NET Core binds them before the endpoint runs. They are not a leak, as they reveal nothing about the tenant or the fulfillment. Validation of the bound values (lengths, characters, filter values) still follows membership.
 - **Two concurrent writes** of one fulfillment: one wins. The other re-reads under the lock and answers `200` if its target now holds, and otherwise `412`. A race that the database still resolves against a request answers `409 concurrency-conflict` after a bounded retry; read the fulfillment again.
 
 ## 3. List and read fulfillments
@@ -203,7 +204,7 @@ The permission comes from the role in Tenant & Merchant's verdict (ADR-037 secti
 | `packing` | `Preparing` | `Packed` | |
 
 - **`200`** with the representation and the new `ETag`: the transition happened, or its target already held (section 2.3).
-- **`409 invalid-transition`** from any other status. The problem carries `status` (the current status) and `action`.
+- **`409 invalid-transition`** from any other status. The problem carries `currentStatus` (the fulfillment's current status) and `action`. (`status` is the problem's own HTTP status member, RFC 9457, so the extension cannot reuse the name.)
 - Neither emits an integration event.
 
 ## 5. Register and amend the shipment
@@ -296,7 +297,7 @@ Both take **no body** and need `If-Match`.
 | `403` | `permission-denied` | The caller's role lacks the permission (section 2.2) |
 | `404` | `tenant-not-found` | No active membership in the tenant, or no such tenant |
 | `404` | `fulfillment-not-found` | No such fulfillment of the tenant or the customer |
-| `409` | `invalid-transition` | The status does not allow the action. Extensions: `status`, `action`. |
+| `409` | `invalid-transition` | The status does not allow the action. Extensions: `currentStatus`, `action`. |
 | `409` | `shipment-required` | Dispatch or a tracking update without a registered shipment |
 | `409` | `concurrency-conflict` | Concurrent changes kept winning. Read the fulfillment and try again. |
 | `412` | `precondition-failed` | The `If-Match` tag is malformed, weak, a wildcard, or not current |
