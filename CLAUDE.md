@@ -116,6 +116,7 @@ Report:
 ```bash
 dotnet build EnterpriseCommerce.sln -c Release                      # must be 0 warnings / 0 errors
 dotnet test --solution EnterpriseCommerce.sln -c Release            # Microsoft.Testing.Platform (set in global.json)
+# with EC_TEST_KAFKA_RESTART_CONTAINER set (as in CI), add --max-parallel-test-modules 1: broker-restart tests break other Kafka suites in parallel
 
 # SQL-backed integration tests run only when EC_TEST_SQLSERVER is set (they skip otherwise; CI requires them):
 export EC_TEST_SQLSERVER='Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true'   # or the Compose sqlserver profile

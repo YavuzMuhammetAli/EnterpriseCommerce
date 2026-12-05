@@ -108,6 +108,10 @@ Playwright WebKit is not real Safari. The real Safari gate (ADR-016 section 8) i
 - Expecting `samesite=lax` in its raw header fails on Chromium and Firefox.
 - Expecting three correlation headers fails on Chromium and Firefox, which report exactly two.
 
+## Test execution
+
+Run the whole solution one test module at a time when the broker-restart tests are enabled: `dotnet test --solution EnterpriseCommerce.sln -c Release --max-parallel-test-modules 1`. Three projects (Inventory, Tenant & Merchant and Fulfillment integration tests) stop and start the shared Kafka container when `EC_TEST_KAFKA_RESTART_CONTAINER` is set, and the Kafka tests of modules running in parallel then fail ("All brokers down", timeouts). CI uses the flag. A single project, or a run without the restart variable, needs no flag. A serial run of the whole solution takes about 12 minutes locally.
+
 ## Known test-stability issues
 
 Known issues stay visible: a run with such a failure is reported as failed, and reruns are reported as additional evidence, never as a pass. Assertions are not weakened, timeouts are not raised without a demonstrated cause, and failures are not retried automatically or hidden.

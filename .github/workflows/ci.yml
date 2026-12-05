@@ -151,7 +151,9 @@ jobs:
         # An explicit `shell: bash` runs `bash --noprofile --norc -eo pipefail {0}`, so a test failure fails this step
         # despite the pipe into tee. Without it a step runs `bash -e {0}`, and the pipe's status is tee's.
         shell: bash
-        run: dotnet test --solution EnterpriseCommerce.sln --configuration Release --no-build 2>&1 | tee test-output.log
+        # One test module at a time: three test projects (Inventory, Tenant & Merchant, Fulfillment) stop and start the
+        # shared Kafka broker (EC_TEST_KAFKA_RESTART_CONTAINER), and the Kafka tests of modules running in parallel then fail.
+        run: dotnet test --solution EnterpriseCommerce.sln --configuration Release --no-build --max-parallel-test-modules 1 2>&1 | tee test-output.log
 
       - name: Scan test output for secrets (ADR-017 section 11)
         if: always()
