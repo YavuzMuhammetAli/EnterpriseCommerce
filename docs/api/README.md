@@ -14,6 +14,7 @@ API conventions and per-service API documentation.
 | [CART_API_CONTRACT.md](CART_API_CONTRACT.md) | Accepted and implemented in Phase 6 ([ADR-029](../decisions/ADR-029-cart-service-design.md), [ADR-030](../decisions/ADR-030-cart-redis-cache-consistency.md)): the storefront customer's cart. Phase 7 adds the internal checkout hand-off for Order ([ADR-032](../decisions/ADR-032-cart-checkout-hand-off-to-order.md)). |
 | [ORDER_API_CONTRACT.md](ORDER_API_CONTRACT.md) | Accepted in Phase 7 ([ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md)): checkout, the customer's orders and cancellation. Phase 8 adds the payment request and `Confirmed` ([ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md)). |
 | [PAYMENT_API_CONTRACT.md](PAYMENT_API_CONTRACT.md) | Accepted in Phase 8 ([ADR-034](../decisions/ADR-034-payment-service-design.md)): the internal payment creation for Order, and the customer's payment read. |
+| [FULFILLMENT_API_CONTRACT.md](FULFILLMENT_API_CONTRACT.md) | **Planned** in Phase 9 (design accepted 2026-12-05, implementation in progress; [ADR-037](../decisions/ADR-037-fulfillment-service-design.md), [ADR-038](../decisions/ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md)): the merchant's work on confirmed orders and the customer's tracking read. Phase 9 also adds Order's first internal endpoint, the fulfillment snapshot, to [ORDER_API_CONTRACT.md](ORDER_API_CONTRACT.md) with the Order milestone. |
 
 ## Conventions
 
