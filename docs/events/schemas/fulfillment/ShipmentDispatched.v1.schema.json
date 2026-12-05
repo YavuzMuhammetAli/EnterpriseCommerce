@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.enterprisecommerce.local/events/fulfillment/ShipmentDispatched.v1.schema.json",
+  "title": "ShipmentDispatched, version 1 (payload)",
+  "description": "The payload of ShipmentDispatched v1 (producer fulfillment, topic fulfillment.events, key = the merchant's tenant ID). It is the 'payload' property of an envelope that validates against envelope.v1.schema.json, whose aggregateId is the fulfillment and whose tenantId is the selling merchant. The merchant dispatched the order's shipment: Packed to Shipped. The carrier and tracking values are those registered at dispatch. Emitted once per fulfillment. The order is guaranteed per fulfillment in commit order (ADR-039 section 2). It names no customer, line content, merchant note, merchant user or address. Contract: docs/events/FULFILLMENT_EVENTS.md. Additional properties are allowed so that optional properties added later in v1 never invalidate messages for existing consumers.",
+  "type": "object",
+  "required": [
+    "orderId",
+    "orderNumber",
+    "status",
+    "fulfillmentVersion",
+    "providerKind",
+    "carrierName",
+    "trackingReference",
+    "dispatchedAtUtc"
+  ],
+  "properties": {
+    "orderId": {
+      "description": "The order the fulfillment belongs to (Order's identifier).",
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "orderNumber": {
+      "description": "The order's unique, human-readable number: EC- and 10 digits.",
+      "type": "string",
+      "pattern": "^EC-[0-9]{10}$"
+    },
+    "status": {
+      "description": "The fulfillment status after the fact (Shipped for this event). Open set: consumers must handle unknown values (see the contract). Known values: Pending, Preparing, Packed, Shipped, Delivered, Cancelled.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[A-Z][A-Za-z0-9]{0,31}$"
+    },
+    "fulfillmentVersion": {
+      "description": "The fulfillment's version after the fact. It increases with every change of the fulfillment, including changes that publish nothing, so a consumer sees gaps, never a guarantee of consecutive values. It lets a consumer ignore an older state.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "providerKind": {
+      "description": "How the shipment is handled. Open set: consumers must handle unknown values (see the contract). Known value: Manual.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[A-Z][A-Za-z0-9]{0,31}$"
+    },
+    "carrierName": {
+      "description": "The carrier, as the merchant entered it: 1 to 100 characters.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "trackingReference": {
+      "description": "The carrier's tracking reference, as the merchant entered it, or null. A lookup key at the carrier, not proof of delivery. Always present.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9-]{1,64}$"
+    },
+    "dispatchedAtUtc": {
+      "description": "When the shipment was dispatched, in Fulfillment's database time: ISO-8601 UTC with Z.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    }
+  },
+  "additionalProperties": true
+}

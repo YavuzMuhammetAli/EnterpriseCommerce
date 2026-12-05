@@ -1,0 +1,24 @@
+{
+  "eventId": "019ad3b1-1a2b-7c3d-8e4f-5a6b7c8d9e02",
+  "eventType": "ShipmentDispatched",
+  "eventVersion": 1,
+  "publishedVersions": [
+    1
+  ],
+  "producer": "fulfillment",
+  "aggregateId": "019ad3a0-1a2b-7c3d-8e4f-5a6b7c8d9e0f",
+  "tenantId": "019ab9a1-2c3d-7e4f-8a5b-6c7d8e9f0a1b",
+  "occurredAtUtc": "2026-12-06T09:30:00.25Z",
+  "correlationId": "3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c",
+  "causationId": "3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c",
+  "payload": {
+    "orderId": "019acd0f-1a2b-7c3d-8e4f-5a6b7c8d9e0f",
+    "orderNumber": "EC-0000000042",
+    "status": "Shipped",
+    "fulfillmentVersion": 5,
+    "providerKind": "Manual",
+    "carrierName": "Example Post",
+    "trackingReference": "EX123456789",
+    "dispatchedAtUtc": "2026-12-06T09:30:00.25Z"
+  }
+}

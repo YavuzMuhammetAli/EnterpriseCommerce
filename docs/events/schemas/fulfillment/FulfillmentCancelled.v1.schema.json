@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.enterprisecommerce.local/events/fulfillment/FulfillmentCancelled.v1.schema.json",
+  "title": "FulfillmentCancelled, version 1 (payload)",
+  "description": "The payload of FulfillmentCancelled v1 (producer fulfillment, topic fulfillment.events, key = the merchant's tenant ID). It is the 'payload' property of an envelope that validates against envelope.v1.schema.json, whose aggregateId is the fulfillment and whose tenantId is the selling merchant. Order closed the order before the goods were dispatched, so the fulfillment ended: Pending, Preparing or Packed to Cancelled. It is terminal. Order emits no closure after OrderConfirmed today, so this event is defensive (ADR-038 section 5). Emitted at most once per fulfillment. The order is guaranteed per fulfillment in commit order (ADR-039 section 2). It names no customer, line content, merchant user or address. Contract: docs/events/FULFILLMENT_EVENTS.md. Additional properties are allowed so that optional properties added later in v1 never invalidate messages for existing consumers.",
+  "type": "object",
+  "required": [
+    "orderId",
+    "orderNumber",
+    "status",
+    "fulfillmentVersion",
+    "reason"
+  ],
+  "properties": {
+    "orderId": {
+      "description": "The order the fulfillment belongs to (Order's identifier).",
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "orderNumber": {
+      "description": "The order's unique, human-readable number: EC- and 10 digits.",
+      "type": "string",
+      "pattern": "^EC-[0-9]{10}$"
+    },
+    "status": {
+      "description": "The fulfillment status after the fact (Cancelled for this event). Open set: consumers must handle unknown values (see the contract). Known values: Pending, Preparing, Packed, Shipped, Delivered, Cancelled.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[A-Z][A-Za-z0-9]{0,31}$"
+    },
+    "fulfillmentVersion": {
+      "description": "The fulfillment's version after the fact. It increases with every change of the fulfillment, including changes that publish nothing, so a consumer sees gaps, never a guarantee of consecutive values. It lets a consumer ignore an older state.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "reason": {
+      "description": "Why the fulfillment ended: the closing Order event's type. Open set: consumers must handle unknown values (see the contract). Known values: OrderCancelled, OrderExpired.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[A-Z][A-Za-z0-9]{0,31}$"
+    }
+  },
+  "additionalProperties": true
+}

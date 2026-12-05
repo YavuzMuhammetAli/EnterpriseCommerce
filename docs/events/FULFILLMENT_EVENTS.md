@@ -2,9 +2,9 @@
 
 These are the integration events the Fulfillment service publishes, and the Order events it consumes. The conventions (envelope, topics, versioning, consumer obligations) are in [README.md](README.md).
 
-- **Status:** designed and accepted with [ADR-039](../decisions/ADR-039-fulfillment-integration-events.md) (2026-12-05, Phase 9). **Not published yet:** the implementation is in progress, and this document changes with it.
+- **Status:** designed and accepted with [ADR-039](../decisions/ADR-039-fulfillment-integration-events.md) (2026-12-05, Phase 9). **Published since Phase 9 M4** (the outbox relay and the consumer are implemented; the service as a whole is still in progress, and this document changes with it). Operations: [FULFILLMENT_OPERATIONS.md](../operations/FULFILLMENT_OPERATIONS.md).
 - **Design:** [PHASE_9_FULFILLMENT.md](../architecture/PHASE_9_FULFILLMENT.md). **Facts:** [ADR-037](../decisions/ADR-037-fulfillment-service-design.md) and [ADR-038](../decisions/ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md).
-- **Schemas and golden samples** (`schemas/fulfillment/<EventType>.v1.schema.json` and `samples/<EventType>.v1.json`, and the contract tests that enforce them) are committed with the messaging milestone, not with this document.
+- **Schemas and golden samples** (`schemas/fulfillment/<EventType>.v1.schema.json` and `samples/<EventType>.v1.json`, and the contract tests that enforce them) are committed, and enforced by `tests/Fulfillment/EnterpriseCommerce.Fulfillment.UnitTests/Infrastructure/IntegrationEventContractTests.cs`.
 
 ## Topic
 

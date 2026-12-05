@@ -10,6 +10,15 @@ public static class FulfillmentInfrastructureHealth
     /// <summary>Checks that decide readiness: the service cannot answer any request without them.</summary>
     public const string ReadyTag = "ready";
 
+    /// <summary>The outbox relay check, on its own endpoint, never part of readiness (ADR-023 section 6).</summary>
+    public const string OutboxTag = "outbox";
+
+    /// <summary>The inbox consumer check, on its own endpoint, never part of readiness (ADR-039 section 4).</summary>
+    public const string ConsumerTag = "consumer";
+
+    /// <summary>The intake check (worker and oldest awaiting intake), on its own endpoint, never part of readiness (ADR-038 section 3).</summary>
+    public const string IntakeTag = "intake";
+
     /// <summary>Every dependency check gives up after this long, so a hanging dependency cannot hang the probe.</summary>
     public static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
 }

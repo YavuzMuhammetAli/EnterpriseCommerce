@@ -13,3 +13,6 @@ payment.events            3           1            cleanup.policy=delete,retenti
 # The dead letters of Order's payment.events consumer and of Payment's order.events consumer (ADR-036 section 5): 14 days.
 order.payments.dlt        3           1            cleanup.policy=delete,retention.ms=1209600000
 payment.orders.dlt        3           1            cleanup.policy=delete,retention.ms=1209600000
+# Fulfillment's events (ADR-039 section 1) and the dead letters of its order.events consumer (ADR-039 section 3): 14 days.
+fulfillment.events        3           1            cleanup.policy=delete,retention.ms=604800000
+fulfillment.orders.dlt    3           1            cleanup.policy=delete,retention.ms=1209600000

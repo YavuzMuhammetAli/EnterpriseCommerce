@@ -2,6 +2,14 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <!-- Test topics, publishing consumed events and reading published messages from the real broker (Kafka tests). Test-only. -->
+    <PackageReference Include="Confluent.Kafka" />
+    <!-- Validates the published integration events against docs/events/schemas. -->
+    <PackageReference Include="Corvus.Json.Validator" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\EnterpriseCommerce.Fulfillment.UnitTests\Infrastructure\EventSchemas.cs" Link="Infrastructure\EventSchemas.cs" />
   </ItemGroup>
 
   <ItemGroup>
