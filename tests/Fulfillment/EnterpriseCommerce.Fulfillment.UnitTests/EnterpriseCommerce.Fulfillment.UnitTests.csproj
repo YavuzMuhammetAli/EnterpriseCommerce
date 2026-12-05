@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Api\EnterpriseCommerce.Fulfillment.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Application\EnterpriseCommerce.Fulfillment.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Domain\EnterpriseCommerce.Fulfillment.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Infrastructure\EnterpriseCommerce.Fulfillment.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

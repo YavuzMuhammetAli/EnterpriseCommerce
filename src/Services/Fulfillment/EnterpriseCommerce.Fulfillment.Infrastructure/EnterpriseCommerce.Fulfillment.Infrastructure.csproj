@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Fulfillment Infrastructure: EF Core persistence in the service's own SQL Server database (ADR-011, ADR-037), the intake
+    worker, and the outbox and inbox through the messaging block (ADR-038, ADR-039).
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+
+  <!-- Design-time only (dotnet ef migrations). Never flows to consumers or the published output. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The transactional outbox and relay, and the inbox consumer (ADR-023, ADR-028, ADR-033, ADR-036, ADR-039). -->
+    <ProjectReference Include="..\..\..\BuildingBlocks\EnterpriseCommerce.BuildingBlocks.Messaging\EnterpriseCommerce.BuildingBlocks.Messaging.csproj" />
+    <ProjectReference Include="..\EnterpriseCommerce.Fulfillment.Application\EnterpriseCommerce.Fulfillment.Application.csproj" />
+    <ProjectReference Include="..\EnterpriseCommerce.Fulfillment.Domain\EnterpriseCommerce.Fulfillment.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EnterpriseCommerce.Fulfillment.Api" />
+    <InternalsVisibleTo Include="EnterpriseCommerce.Fulfillment.IntegrationTests" />
+    <InternalsVisibleTo Include="EnterpriseCommerce.Fulfillment.UnitTests" />
+  </ItemGroup>
+
+</Project>

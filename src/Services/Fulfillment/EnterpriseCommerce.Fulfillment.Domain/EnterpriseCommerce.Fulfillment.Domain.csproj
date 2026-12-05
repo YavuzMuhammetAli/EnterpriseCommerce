@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Fulfillment Domain layer: the fulfillment of a confirmed order with its immutable lines, shipment, status machine and
+    append-only history (ADR-037). Must not reference other layers or any infrastructure technology (EF Core, SQL Server,
+    MongoDB, Kafka, Redis, ASP.NET Core). Enforced by EnterpriseCommerce.ArchitectureTests.
+  -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EnterpriseCommerce.Fulfillment.UnitTests" />
+  </ItemGroup>
+
+</Project>

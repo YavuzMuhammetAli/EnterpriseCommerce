@@ -43,6 +43,10 @@
     <ProjectReference Include="..\..\..\src\Services\Payment\EnterpriseCommerce.Payment.Application\EnterpriseCommerce.Payment.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Payment\EnterpriseCommerce.Payment.Domain\EnterpriseCommerce.Payment.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Payment\EnterpriseCommerce.Payment.Infrastructure\EnterpriseCommerce.Payment.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Api\EnterpriseCommerce.Fulfillment.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Application\EnterpriseCommerce.Fulfillment.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Domain\EnterpriseCommerce.Fulfillment.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Infrastructure\EnterpriseCommerce.Fulfillment.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
