@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    The checkout end to end (ADR-035): the real Order and Payment hosts in one process, each on its own SQL Server
+    The checkout end to end (ADR-035) and the fulfillment that follows it (ADR-037 to ADR-039): the real Order, Payment and Fulfillment hosts in one process, each on its own SQL Server
     database, exchanging events through the real Kafka broker and calling each other over their real HTTP contracts.
-    Cart, Catalog and Inventory are Order's contract-pinned stubs. Both hosts define a global Program type, so each API
+    Cart, Catalog and Inventory are Order's contract-pinned stubs. All hosts define a global Program type, so each API
     project is referenced under its own extern alias.
   -->
 
@@ -11,17 +11,20 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
     <PackageReference Include="Confluent.Kafka" />
+    <PackageReference Include="Corvus.Json.Validator" />
   </ItemGroup>
 
   <ItemGroup>
     <Compile Include="..\..\Order\EnterpriseCommerce.Order.IntegrationTests\Infrastructure\StubServices.cs" Link="Linked\StubServices.cs" />
     <Compile Include="..\..\Order\EnterpriseCommerce.Order.IntegrationTests\Infrastructure\TestTokenIssuer.cs" Link="Linked\TestTokenIssuer.cs" />
     <Compile Include="..\..\Payment\EnterpriseCommerce.Payment.IntegrationTests\Infrastructure\PaymentRunbook.cs" Link="Linked\PaymentRunbook.cs" />
+    <Compile Include="..\..\Fulfillment\EnterpriseCommerce.Fulfillment.UnitTests\Infrastructure\EventSchemas.cs" Link="Linked\EventSchemas.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Services\Order\EnterpriseCommerce.Order.Api\EnterpriseCommerce.Order.Api.csproj" Aliases="OrderApi" />
     <ProjectReference Include="..\..\..\src\Services\Payment\EnterpriseCommerce.Payment.Api\EnterpriseCommerce.Payment.Api.csproj" Aliases="PaymentApi" />
+    <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Api\EnterpriseCommerce.Fulfillment.Api.csproj" Aliases="FulfillmentApi" />
   </ItemGroup>
 
 </Project>

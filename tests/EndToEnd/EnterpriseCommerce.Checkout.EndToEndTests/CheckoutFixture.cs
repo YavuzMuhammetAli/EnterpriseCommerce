@@ -1,5 +1,6 @@
 extern alias OrderApi;
 extern alias PaymentApi;
+extern alias FulfillmentApi;
 
 using System.Globalization;
 using System.Net;
@@ -19,6 +20,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using OrderProgram = OrderApi::Program;
 using PaymentProgram = PaymentApi::Program;
+using FulfillmentProgram = FulfillmentApi::Program;
+using System.Collections.Concurrent;
 
 namespace EnterpriseCommerce.Checkout.EndToEndTests;
 
@@ -38,6 +41,8 @@ public sealed class CheckoutFixture : IAsyncLifetime
     private readonly string _keyPath = Path.Combine(Path.GetTempPath(), $"ec-e2e-{Guid.NewGuid():N}.pem");
     private WebApplicationFactory<OrderProgram>? _order;
     private WebApplicationFactory<PaymentProgram>? _payment;
+    private WebApplicationFactory<FulfillmentProgram>? _fulfillment;
+    private readonly ConcurrentDictionary<(Guid Tenant, string Subject), string> _members = new();
 
     public TestTokenIssuer Tokens { get; } = new();
 
@@ -47,6 +52,17 @@ public sealed class CheckoutFixture : IAsyncLifetime
 
     public string PaymentDatabase { get; private set; } = string.Empty;
 
+    public string FulfillmentDatabase { get; private set; } = string.Empty;
+
+    public string FulfillmentEventsTopic => $"test.e2e.fulfillment-events.{_suffix}";
+
+    /// <summary>Counts the membership verifications Tenant &amp; Merchant's stub answered; <c>MembershipDown</c> makes it fail.</summary>
+    public int MembershipCalls => Volatile.Read(ref _membershipCalls);
+
+    public bool MembershipDown { get; set; }
+
+    private int _membershipCalls;
+
     public string OrderEventsTopic => $"test.e2e.order-events.{_suffix}";
 
     public string PaymentEventsTopic => $"test.e2e.payment-events.{_suffix}";
@@ -54,6 +70,11 @@ public sealed class CheckoutFixture : IAsyncLifetime
     public WebApplicationFactory<OrderProgram> Order => _order ?? throw new InvalidOperationException("The fixture is not available.");
 
     public WebApplicationFactory<PaymentProgram> Payment => _payment ?? throw new InvalidOperationException("The fixture is not available.");
+
+    public WebApplicationFactory<FulfillmentProgram> Fulfillment => _fulfillment ?? throw new InvalidOperationException("The fixture is not available.");
+
+    /// <summary>Makes <paramref name="subject"/> an active member of the tenant with the role.</summary>
+    public void SetMember(Guid tenant, string subject, string role) => _members[(tenant, subject)] = role;
 
     public bool IsAvailable => _server is { Length: > 0 } && _kafka is not null;
 
@@ -87,9 +108,10 @@ public sealed class CheckoutFixture : IAsyncLifetime
 
         OrderDatabase = new SqlConnectionStringBuilder(_server) { InitialCatalog = $"ec_e2e_order_{_suffix}" }.ConnectionString;
         PaymentDatabase = new SqlConnectionStringBuilder(_server) { InitialCatalog = $"ec_e2e_payment_{_suffix}" }.ConnectionString;
+        FulfillmentDatabase = new SqlConnectionStringBuilder(_server) { InitialCatalog = $"ec_e2e_fulfillment_{_suffix}" }.ConnectionString;
         using (var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = _kafka }).Build())
         {
-            string[] topics = [OrderEventsTopic, PaymentEventsTopic, $"{OrderEventsTopic}.payment-dlt", $"{PaymentEventsTopic}.order-dlt"];
+            string[] topics = [OrderEventsTopic, PaymentEventsTopic, FulfillmentEventsTopic, $"{OrderEventsTopic}.payment-dlt", $"{PaymentEventsTopic}.order-dlt", $"{OrderEventsTopic}.fulfillment-dlt"];
             await admin.CreateTopicsAsync(topics.Select(name => new TopicSpecification { Name = name, NumPartitions = 3, ReplicationFactor = 1 }));
         }
 
@@ -116,6 +138,7 @@ public sealed class CheckoutFixture : IAsyncLifetime
             builder.UseSetting("Order:Outbox:Topic", OrderEventsTopic);
             builder.UseSetting("Order:Outbox:PollInterval", "00:00:00.100");
             builder.UseSetting("Order:Consumer:Enabled", "false");
+            builder.UseSetting("Order:FulfillmentSnapshots:AllowedClientIds:0", "svc-fulfillment");
             builder.UseSetting("Order:PaymentConsumer:Topic", PaymentEventsTopic);
             builder.UseSetting("Order:PaymentConsumer:GroupId", $"test.e2e.order-payments.{_suffix}");
             builder.UseSetting("Order:PaymentConsumer:DeadLetterTopic", $"{OrderEventsTopic}.payment-dlt");
@@ -129,6 +152,106 @@ public sealed class CheckoutFixture : IAsyncLifetime
             });
         });
         _ = _order.Services;
+        _fulfillment = StartFulfillment();
+        _ = _fulfillment.Services;
+    }
+
+    /// <summary>A Fulfillment host on the fixture's database and topics: the first one, or a restarted one.</summary>
+    public WebApplicationFactory<FulfillmentProgram> StartFulfillment(Action<IWebHostBuilder>? configure = null) =>
+        new WebApplicationFactory<FulfillmentProgram>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.UseSetting("Fulfillment:Authentication:Issuer", TestTokenIssuer.Issuer);
+            builder.UseSetting("ConnectionStrings:FulfillmentDatabase", FulfillmentDatabase);
+            builder.UseSetting("Fulfillment:Database:ApplyMigrationsAtStartup", "true");
+            builder.UseSetting("Fulfillment:ServiceClient:TokenEndpoint", new Uri(StubServices.Identity, "connect/token").AbsoluteUri);
+            builder.UseSetting("Fulfillment:ServiceClient:PrivateKeyPath", _keyPath);
+            builder.UseSetting("Fulfillment:OrderSnapshots:BaseAddress", OrderAddress.AbsoluteUri);
+            builder.UseSetting("Fulfillment:MembershipVerification:BaseAddress", TenantMerchantAddress.AbsoluteUri);
+            builder.UseSetting("Fulfillment:Intake:PollInterval", "00:00:00.100");
+            builder.UseSetting("Fulfillment:Kafka:BootstrapServers", _kafka);
+            builder.UseSetting("Fulfillment:Kafka:MessageTimeout", "00:00:10");
+            builder.UseSetting("Fulfillment:Outbox:Topic", FulfillmentEventsTopic);
+            builder.UseSetting("Fulfillment:Outbox:PollInterval", "00:00:00.100");
+            builder.UseSetting("Fulfillment:Consumer:Topic", OrderEventsTopic);
+            builder.UseSetting("Fulfillment:Consumer:GroupId", $"test.e2e.fulfillment-orders.{_suffix}");
+            builder.UseSetting("Fulfillment:Consumer:DeadLetterTopic", $"{OrderEventsTopic}.fulfillment-dlt");
+            builder.UseSetting("Fulfillment:Consumer:RetryInitialBackoff", "00:00:00.050");
+            builder.UseSetting("Fulfillment:Consumer:RetryMaxBackoff", "00:00:00.200");
+            configure?.Invoke(builder);
+            builder.ConfigureTestServices(services =>
+            {
+                foreach (var scheme in new[] { "merchant", "customer" })
+                {
+                    services.Configure<JwtBearerOptions>(scheme, options => options.BackchannelHttpHandler = Tokens.CreateBackChannel());
+                }
+
+                services.ConfigureAll<HttpClientFactoryOptions>(options =>
+                    options.HttpMessageHandlerBuilderActions.Add(handler => handler.PrimaryHandler = new FulfillmentRouter(this)));
+            });
+        });
+
+    /// <summary>Stops the current Fulfillment host and starts another on the same state (a crash or a deployment).</summary>
+    public async Task RestartFulfillmentAsync(Action<IWebHostBuilder>? configure = null)
+    {
+        await Fulfillment.DisposeAsync();
+        _fulfillment = StartFulfillment(configure);
+        _ = _fulfillment.Services;
+    }
+
+    public static readonly Uri OrderAddress = new("https://order.test/");
+
+    public static readonly Uri TenantMerchantAddress = new("https://tenant-merchant.test/");
+
+    /// <summary>A merchant-portal user token (audience <c>ec-merchant</c>).</summary>
+    public string MerchantToken(string subject) => Tokens.CreateToken(new TokenSpec
+    {
+        Subject = subject,
+        ClientId = "bff-merchant",
+        PrincipalType = "user",
+        Audiences = ["ec-merchant"],
+        Scope = "openid offline_access",
+    });
+
+    /// <summary>A request to Fulfillment's public API as a merchant user (<paramref name="merchantSubject"/>) or a customer.</summary>
+    public async Task<HttpResponseMessage> FulfillmentAsync(string? merchantSubject, string? customerSubject, HttpMethod method, string path, string? json = null, string? ifMatch = null)
+    {
+        using var client = Fulfillment.CreateClient();
+        using var request = new HttpRequestMessage(method, path);
+        var token = merchantSubject is not null ? MerchantToken(merchantSubject) : Tokens.CreateToken(TokenSpec.Customer(customerSubject!));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (json is not null)
+        {
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        }
+
+        if (ifMatch is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        }
+
+        return await client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The fulfillment of an order once its intake has created it.</summary>
+    public async Task<Guid> WaitForFulfillmentAsync(Guid orderId)
+    {
+        await EventuallyAsync(async () => await ScalarAsync<int>(FulfillmentDatabase, "SELECT COUNT(*) FROM Fulfillments WHERE OrderId = @o", ("@o", orderId)) == 1, $"the fulfillment of order {orderId} exists");
+        return await ScalarAsync<Guid>(FulfillmentDatabase, "SELECT Id FROM Fulfillments WHERE OrderId = @o", ("@o", orderId));
+    }
+
+    /// <summary>A real checkout and payment through Order and Payment, to <c>Confirmed</c>.</summary>
+    public async Task<(Guid Merchant, string Customer, Guid OrderId)> ConfirmedOrderAsync()
+    {
+        var (merchant, customer, cartVersion, _) = OpenShop();
+        var orderId = await CheckoutAsync(customer, cartVersion);
+        using (var pay = await PayAsync(customer, orderId, "sim-approve"))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, pay.StatusCode);
+        }
+
+        await WaitForOrderAsync(customer, orderId, "Confirmed");
+        return (merchant, customer, orderId);
     }
 
     /// <summary>A Payment host on the fixture's database and topics: the first one, or a restarted one.</summary>
@@ -332,6 +455,11 @@ public sealed class CheckoutFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
+        if (_fulfillment is not null)
+        {
+            await _fulfillment.DisposeAsync();
+        }
+
         if (_order is not null)
         {
             await _order.DisposeAsync();
@@ -345,7 +473,7 @@ public sealed class CheckoutFixture : IAsyncLifetime
         if (IsAvailable)
         {
             SqlConnection.ClearAllPools();
-            foreach (var database in new[] { OrderDatabase, PaymentDatabase })
+            foreach (var database in new[] { OrderDatabase, PaymentDatabase, FulfillmentDatabase })
             {
                 var name = new SqlConnectionStringBuilder(database).InitialCatalog;
                 await using var connection = new SqlConnection(new SqlConnectionStringBuilder(_server) { InitialCatalog = "master" }.ConnectionString);
@@ -360,7 +488,7 @@ public sealed class CheckoutFixture : IAsyncLifetime
             using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = _kafka }).Build();
             try
             {
-                await admin.DeleteTopicsAsync([OrderEventsTopic, PaymentEventsTopic, $"{OrderEventsTopic}.payment-dlt", $"{PaymentEventsTopic}.order-dlt"]);
+                await admin.DeleteTopicsAsync([OrderEventsTopic, PaymentEventsTopic, FulfillmentEventsTopic, $"{OrderEventsTopic}.payment-dlt", $"{PaymentEventsTopic}.order-dlt", $"{OrderEventsTopic}.fulfillment-dlt"]);
             }
             catch (DeleteTopicsException)
             {
@@ -405,6 +533,53 @@ public sealed class CheckoutFixture : IAsyncLifetime
             }
 
             return await _stubs.SendAsync(request, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Fulfillment's outbound HTTP: Order's host in process (its real snapshot endpoint and policy), a real
+    /// <c>svc-fulfillment</c> token from the shared issuer, and Tenant &amp; Merchant's verdicts at the HTTP level.
+    /// </summary>
+    private sealed class FulfillmentRouter(CheckoutFixture fixture) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!;
+            if (uri.Host == StubServices.Identity.Host && uri.AbsolutePath.EndsWith("/connect/token", StringComparison.Ordinal))
+            {
+                var form = await request.Content!.ReadAsStringAsync(cancellationToken);
+                var scope = Uri.UnescapeDataString(form.Split('&').Select(pair => pair.Split('=')).Single(pair => pair[0] == "scope")[1].Replace('+', ' '));
+                var audience = scope == "svc.order.fulfillment-snapshots" ? "order-api" : "tenant-merchant-api";
+                var token = fixture.Tokens.CreateToken(new TokenSpec { Subject = "svc-fulfillment", ClientId = "svc-fulfillment", PrincipalType = "service", Audiences = [audience], Scope = scope });
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new { access_token = token, token_type = "Bearer", expires_in = 300 }), Encoding.UTF8, "application/json"),
+                };
+            }
+
+            if (uri.Host == OrderAddress.Host)
+            {
+                using var order = new HttpMessageInvoker(fixture.Order.Server.CreateHandler());
+                request.RequestUri = new Uri(fixture.Order.Server.BaseAddress, uri.PathAndQuery);
+                return await order.SendAsync(request, cancellationToken);
+            }
+
+            if (uri.Host == TenantMerchantAddress.Host)
+            {
+                Interlocked.Increment(ref fixture._membershipCalls);
+                if (fixture.MembershipDown)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                }
+
+                var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                var tenant = Guid.Parse(segments[3]);
+                var subject = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)).RootElement.GetProperty("subjectId").GetString()!;
+                var verdict = fixture._members.TryGetValue((tenant, subject), out var role) ? new { active = true, role = (string?)role } : new { active = false, role = (string?)null };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(verdict), Encoding.UTF8, "application/json") };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.BadGateway);
         }
     }
 }
