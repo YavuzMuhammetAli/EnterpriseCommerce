@@ -134,6 +134,402 @@ namespace EnterpriseCommerce.Fulfillment.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_OutboxMessages_EventVersion", "[EventVersion] > 0");
                         });
                 });
+
+            modelBuilder.Entity("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.Fulfillment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("char(3)");
+
+                    b.Property<string>("CustomerSubject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("InterventionReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("InterventionRequired")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("OrderConfirmedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OrderNumber")
+                        .IsRequired()
+                        .HasMaxLength(13)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(13)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Fulfillments_OrderId");
+
+                    b.HasIndex("TenantId", "Status", "CreatedAt")
+                        .HasDatabaseName("IX_Fulfillments_TenantId_Status_CreatedAt");
+
+                    b.ToTable("Fulfillments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Fulfillments_Currency", "[Currency] IN ('EUR', 'GBP', 'TRY', 'USD')");
+
+                            t.HasCheckConstraint("CK_Fulfillments_CustomerSubject", "LEN([CustomerSubject]) > 0");
+
+                            t.HasCheckConstraint("CK_Fulfillments_Intervention", "([InterventionRequired] = 1 AND [InterventionReason] IS NOT NULL AND [Status] IN ('Shipped', 'Delivered')) OR ([InterventionRequired] = 0 AND [InterventionReason] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Fulfillments_OrderNumber", "[OrderNumber] LIKE 'EC-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'");
+
+                            t.HasCheckConstraint("CK_Fulfillments_Status", "[Status] IN ('Pending', 'Preparing', 'Packed', 'Shipped', 'Delivered', 'Cancelled')");
+
+                            t.HasCheckConstraint("CK_Fulfillments_Version", "[Version] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.FulfillmentLine", b =>
+                {
+                    b.Property<Guid>("FulfillmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("FulfillmentId", "LineNumber");
+
+                    b.ToTable("FulfillmentLines", null, t =>
+                        {
+                            t.HasTrigger("TR_FulfillmentLines_Immutable");
+
+                            t.HasCheckConstraint("CK_FulfillmentLines_LineNumber", "[LineNumber] >= 1");
+
+                            t.HasCheckConstraint("CK_FulfillmentLines_Options", "ISJSON([Options]) = 1");
+
+                            t.HasCheckConstraint("CK_FulfillmentLines_Quantity", "[Quantity] >= 1 AND [Quantity] <= 99");
+
+                            t.HasCheckConstraint("CK_FulfillmentLines_Text", "LEN([Sku]) > 0 AND LEN([Name]) > 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.FulfillmentTransition", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<string>("ActorSubject")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ActorType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("FromStatus")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<Guid>("FulfillmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FulfillmentId")
+                        .HasDatabaseName("IX_FulfillmentTransitions_FulfillmentId");
+
+                    b.ToTable("FulfillmentTransitions", null, t =>
+                        {
+                            t.HasTrigger("TR_FulfillmentTransitions_AppendOnly");
+
+                            t.HasCheckConstraint("CK_FulfillmentTransitions_Action", "[Action] IN ('Create', 'StartPreparation', 'MarkPacked', 'RegisterShipment', 'UpdateTracking', 'Dispatch', 'ConfirmDelivery', 'Close', 'FlagIntervention')");
+
+                            t.HasCheckConstraint("CK_FulfillmentTransitions_Actor", "([ActorType] = 'Merchant' AND [ActorSubject] IS NOT NULL) OR ([ActorType] = 'System' AND [ActorSubject] IS NULL)");
+
+                            t.HasCheckConstraint("CK_FulfillmentTransitions_ActorType", "[ActorType] IN ('Merchant', 'System')");
+
+                            t.HasCheckConstraint("CK_FulfillmentTransitions_FromStatus", "[FromStatus] IS NULL OR [FromStatus] IN ('Pending', 'Preparing', 'Packed', 'Shipped', 'Delivered', 'Cancelled')");
+
+                            t.HasCheckConstraint("CK_FulfillmentTransitions_ToStatus", "[ToStatus] IN ('Pending', 'Preparing', 'Packed', 'Shipped', 'Delivered', 'Cancelled')");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.Shipment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CarrierName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("DispatchedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("FulfillmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ProviderKind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<DateTimeOffset>("RegisteredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("TrackingReference")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FulfillmentId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Shipments_FulfillmentId");
+
+                    b.ToTable("Shipments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Shipments_Carrier", "LEN([CarrierName]) >= 1 AND LEN([CarrierName]) <= 100");
+
+                            t.HasCheckConstraint("CK_Shipments_ProviderKind", "[ProviderKind] IN ('Manual')");
+
+                            t.HasCheckConstraint("CK_Shipments_Status", "[Status] IN ('Registered', 'Dispatched', 'Delivered')");
+
+                            t.HasCheckConstraint("CK_Shipments_Timestamps", "([Status] = 'Registered' AND [DispatchedAt] IS NULL AND [DeliveredAt] IS NULL) OR ([Status] = 'Dispatched' AND [DispatchedAt] IS NOT NULL AND [DeliveredAt] IS NULL) OR ([Status] = 'Delivered' AND [DispatchedAt] IS NOT NULL AND [DeliveredAt] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Shipments_Tracking", "[TrackingReference] IS NULL OR (LEN([TrackingReference]) >= 1 AND [TrackingReference] COLLATE Latin1_General_BIN2 NOT LIKE '%[^A-Za-z0-9-]%')");
+                        });
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Fulfillment.Domain.Intakes.OrderIntake", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ConfirmedEventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset?>("LeaseUntil")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("OrderNumber")
+                        .IsRequired()
+                        .HasMaxLength(13)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(13)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("OrderId");
+
+                    b.HasIndex("NextAttemptAt")
+                        .HasDatabaseName("IX_OrderIntakes_NextAttemptAt")
+                        .HasFilter("[State] = 'AwaitingSnapshot'");
+
+                    b.ToTable("OrderIntakes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderIntakes_Attempts", "[Attempts] >= 0");
+
+                            t.HasCheckConstraint("CK_OrderIntakes_State", "[State] IN ('AwaitingSnapshot', 'Fulfilled', 'Closed', 'Rejected')");
+                        });
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.FulfillmentLine", b =>
+                {
+                    b.HasOne("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.Fulfillment", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("FulfillmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsMany("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.LineOption", "Options", b1 =>
+                        {
+                            b1.Property<Guid>("FulfillmentLineFulfillmentId");
+
+                            b1.Property<int>("FulfillmentLineLineNumber");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAddOrUpdate();
+
+                            b1.Property<string>("Key")
+                                .IsRequired();
+
+                            b1.Property<string>("Value")
+                                .IsRequired();
+
+                            b1.HasKey("FulfillmentLineFulfillmentId", "FulfillmentLineLineNumber", "__synthesizedOrdinal");
+
+                            b1.ToTable("FulfillmentLines");
+
+                            b1
+                                .ToJson("Options")
+                                .HasColumnType("nvarchar(max)");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FulfillmentLineFulfillmentId", "FulfillmentLineLineNumber");
+                        });
+
+                    b.Navigation("Options");
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.FulfillmentTransition", b =>
+                {
+                    b.HasOne("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.Fulfillment", null)
+                        .WithMany("Transitions")
+                        .HasForeignKey("FulfillmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.Shipment", b =>
+                {
+                    b.HasOne("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.Fulfillment", null)
+                        .WithOne("Shipment")
+                        .HasForeignKey("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.Shipment", "FulfillmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Fulfillment.Domain.Fulfillments.Fulfillment", b =>
+                {
+                    b.Navigation("Lines");
+
+                    b.Navigation("Shipment");
+
+                    b.Navigation("Transitions");
+                });
 #pragma warning restore 612, 618
         }
     }

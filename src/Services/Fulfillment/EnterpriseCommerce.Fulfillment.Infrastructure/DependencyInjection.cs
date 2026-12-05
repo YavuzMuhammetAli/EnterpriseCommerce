@@ -1,3 +1,5 @@
+using EnterpriseCommerce.Fulfillment.Application.Common;
+using EnterpriseCommerce.Fulfillment.Application.Fulfillments;
 using EnterpriseCommerce.Fulfillment.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -30,6 +32,8 @@ public static class DependencyInjection
         services.AddDbContext<FulfillmentDbContext>((provider, options) =>
             options.UseSqlServer(provider.GetRequiredService<IOptions<FulfillmentDatabaseOptions>>().Value.ConnectionString));
 
+        services.AddSingleton<IFulfillmentWriteGate, FulfillmentWriteGate>();
+        services.AddScoped<IFulfillmentQueries, FulfillmentQueries>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<FulfillmentDatabaseHealthCheck>();
         return services;
