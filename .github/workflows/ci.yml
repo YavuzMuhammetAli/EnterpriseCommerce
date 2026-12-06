@@ -27,7 +27,7 @@ jobs:
     # ephemeral CI container only; it protects nothing and is never used elsewhere.
     services:
       sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+        image: mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
         env:
           ACCEPT_EULA: "Y"
           MSSQL_PID: "Developer"
@@ -175,7 +175,7 @@ jobs:
     # Safari: the real Safari (macOS, iOS) gate is separate and still open.
     services:
       sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+        image: mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
         env:
           ACCEPT_EULA: "Y"
           MSSQL_PID: "Developer"

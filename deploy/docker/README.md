@@ -17,7 +17,7 @@ No service starts by default. Choose what you need:
 
 | Profile     | Service    | Image                                                   | Host endpoint     | Memory cap |
 |-------------|------------|---------------------------------------------------------|-------------------|------------|
-| `sqlserver` | SQL Server | `mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04` | `localhost:1433`  | 2.5 GB (engine limited to 2 GB) |
+| `sqlserver` | SQL Server | `mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04` | `localhost:1433`  | 2.5 GB (engine limited to 2 GB) |
 | `mongodb`   | MongoDB    | `mongo:8.0.38`                                          | `localhost:27017` | 1 GB (WiredTiger cache 0.5 GB) |
 | `redis`     | Redis      | `redis:8.8.4-alpine`                                    | `localhost:6379`  | 384 MB (maxmemory 256 MB) |
 | `kafka`     | Kafka (KRaft, single node) | `apache/kafka:4.4.0`                    | `127.0.0.1:9094`  | 1 GB (heap 512 MB) |
