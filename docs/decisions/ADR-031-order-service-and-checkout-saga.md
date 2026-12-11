@@ -1,6 +1,6 @@
 # ADR-031: Order Service and the Checkout Saga
 
-- **Status:** Accepted (2026-11-28, by the project owner, with the Phase 7 plan). Sections 2, 6, 8 and 9 amended, and section 10 resolved, by [ADR-035](ADR-035-checkout-payment-and-order-confirmation.md) (2026-11-29, Phase 8). Section 9's statement that Order exposes no internal endpoint is amended by [ADR-038](ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md) (2026-12-05, Phase 9): the fulfillment snapshot.
+- **Status:** Accepted (2026-11-28, by the project owner, with the Phase 7 plan). Sections 2, 6, 8 and 9 amended, and section 10 resolved, by [ADR-035](ADR-035-checkout-payment-and-order-confirmation.md) (2026-11-29, Phase 8). Section 9's statement that Order exposes no internal endpoint is amended by [ADR-038](ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md) (2026-12-05, Phase 9): the fulfillment snapshot. Section 9 is amended again by [ADR-043](ADR-043-notification-recipient-resolution.md) (2026-12-11, Phase 10): Order's second internal endpoint, the notification context for `svc-notification`.
 - **Date:** 2026-11-28
 - **Phase:** 7 (Order)
 - **Related:**

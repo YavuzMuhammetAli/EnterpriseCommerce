@@ -1,6 +1,6 @@
 # ADR-018: Account Security Tokens and Security Email Delivery
 
-- **Status:** Accepted
+- **Status:** Accepted. Section 4 (the development-only mail sink) is amended by [ADR-042](ADR-042-security-email-intake-and-encrypted-transient-content.md) (2026-12-11, Phase 10): the sink is retired from Identity after the Identity-to-Notification end-to-end tests pass, and Notification's own development sink replaces it. Section 3's handover is implemented by Notification (ADR-042).
 - **Date:** 2026-11-18
 - **Phase:** 2.2 (authentication flows and security design)
 - **Resolves:** ADR-015 open question O9 (email confirmation and password reset token semantics), and decisions D10, D11 and D13 of [PHASE_2_2_AUTHENTICATION_FLOWS.md](../architecture/PHASE_2_2_AUTHENTICATION_FLOWS.md#11-decisions-and-implementation-plan). It supersedes no earlier ADR.
