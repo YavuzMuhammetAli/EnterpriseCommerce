@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Notification Infrastructure: EF Core persistence in the service's own SQL Server database (ADR-011, ADR-040) and the
+    inbox through the messaging block (ADR-044). Notification publishes nothing, so it has no outbox.
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+
+  <!-- Design-time only (dotnet ef migrations). Never flows to consumers or the published output. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The inbox consumer and the processed-event records (ADR-023 section 7, ADR-033, ADR-036, ADR-044). -->
+    <ProjectReference Include="..\..\..\BuildingBlocks\EnterpriseCommerce.BuildingBlocks.Messaging\EnterpriseCommerce.BuildingBlocks.Messaging.csproj" />
+    <ProjectReference Include="..\EnterpriseCommerce.Notification.Application\EnterpriseCommerce.Notification.Application.csproj" />
+    <ProjectReference Include="..\EnterpriseCommerce.Notification.Domain\EnterpriseCommerce.Notification.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EnterpriseCommerce.Notification.Api" />
+    <InternalsVisibleTo Include="EnterpriseCommerce.Notification.IntegrationTests" />
+    <InternalsVisibleTo Include="EnterpriseCommerce.Notification.UnitTests" />
+  </ItemGroup>
+
+</Project>

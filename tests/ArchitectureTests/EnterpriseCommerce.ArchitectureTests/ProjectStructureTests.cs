@@ -22,6 +22,7 @@ public sealed class ProjectStructureTests
             Assert.Contains($"EnterpriseCommerce.Order.{layer}", names);
             Assert.Contains($"EnterpriseCommerce.Payment.{layer}", names);
             Assert.Contains($"EnterpriseCommerce.Fulfillment.{layer}", names);
+            Assert.Contains($"EnterpriseCommerce.Notification.{layer}", names);
         }
     }
 

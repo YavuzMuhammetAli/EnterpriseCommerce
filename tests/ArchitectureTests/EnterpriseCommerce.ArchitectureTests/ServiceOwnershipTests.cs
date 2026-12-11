@@ -75,6 +75,10 @@ public sealed class ServiceOwnershipTests
     [InlineData("EnterpriseCommerce.Fulfillment.Application")]
     [InlineData("EnterpriseCommerce.Fulfillment.Infrastructure")]
     [InlineData("EnterpriseCommerce.Fulfillment.Api")]
+    [InlineData("EnterpriseCommerce.Notification.Domain")]
+    [InlineData("EnterpriseCommerce.Notification.Application")]
+    [InlineData("EnterpriseCommerce.Notification.Infrastructure")]
+    [InlineData("EnterpriseCommerce.Notification.Api")]
     public void NonIdentityServices_HoldNoCredentials(string assemblyName)
     {
         const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;

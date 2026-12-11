@@ -47,6 +47,10 @@
     <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Application\EnterpriseCommerce.Fulfillment.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Domain\EnterpriseCommerce.Fulfillment.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Fulfillment\EnterpriseCommerce.Fulfillment.Infrastructure\EnterpriseCommerce.Fulfillment.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Notification\EnterpriseCommerce.Notification.Api\EnterpriseCommerce.Notification.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Notification\EnterpriseCommerce.Notification.Application\EnterpriseCommerce.Notification.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Notification\EnterpriseCommerce.Notification.Domain\EnterpriseCommerce.Notification.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Notification\EnterpriseCommerce.Notification.Infrastructure\EnterpriseCommerce.Notification.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

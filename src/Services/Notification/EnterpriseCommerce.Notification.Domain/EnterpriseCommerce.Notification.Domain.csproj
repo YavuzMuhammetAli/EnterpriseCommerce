@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Notification Domain layer: the notification aggregate, its state machine, the retry and preference policies
+    (ADR-040). Must not reference other layers or any infrastructure technology (EF Core, SQL Server, MongoDB, Kafka,
+    Redis, ASP.NET Core). Enforced by EnterpriseCommerce.ArchitectureTests. Empty in M1: the model arrives in M2.
+  -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EnterpriseCommerce.Notification.UnitTests" />
+  </ItemGroup>
+
+</Project>
