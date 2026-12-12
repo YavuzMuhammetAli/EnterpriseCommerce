@@ -41,6 +41,9 @@ public class OrderApiFixture : IAsyncLifetime
     /// <summary>The service client the fixture's host allow-lists for the fulfillment snapshot.</summary>
     public const string FulfillmentClient = "svc-fulfillment";
 
+    /// <summary>The service client the fixture's host allow-lists for the notification context.</summary>
+    public const string NotificationClient = "svc-notification";
+
     public SqlServerTestDatabase Database { get; } = new();
 
     public TestTokenIssuer Tokens { get; } = new();
@@ -57,7 +60,7 @@ public class OrderApiFixture : IAsyncLifetime
     public virtual async ValueTask InitializeAsync() => await Database.InitializeAsync();
 
     /// <summary>A host with the fixture settings; <paramref name="configure"/> may override any of them.</summary>
-    public WebApplicationFactory<Program> CreateFactory(Action<IWebHostBuilder>? configure = null, bool allowFulfillmentClient = true) =>
+    public WebApplicationFactory<Program> CreateFactory(Action<IWebHostBuilder>? configure = null, bool allowFulfillmentClient = true, bool allowNotificationClient = true) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
@@ -78,6 +81,11 @@ public class OrderApiFixture : IAsyncLifetime
             if (allowFulfillmentClient)
             {
                 builder.UseSetting("Order:FulfillmentSnapshots:AllowedClientIds:0", FulfillmentClient);
+            }
+
+            if (allowNotificationClient)
+            {
+                builder.UseSetting("Order:NotificationContexts:AllowedClientIds:0", NotificationClient);
             }
 
             builder.UseSetting("Order:Checkout:InitialBackoff", "00:00:00.010");
@@ -152,6 +160,10 @@ public class OrderApiFixture : IAsyncLifetime
 
     /// <summary>A service token for the internal fulfillment snapshot; every claim can be overridden to test a refusal.</summary>
     public string FulfillmentToken(string client = FulfillmentClient, string scope = "svc.order.fulfillment-snapshots", string audience = "order-api") =>
+        Tokens.CreateToken(new TokenSpec { Subject = client, ClientId = client, PrincipalType = "service", Audiences = [audience], Scope = scope });
+
+    /// <summary>A service token for Order's notification context (ADR-043 section 1).</summary>
+    public string NotificationToken(string client = NotificationClient, string scope = "svc.order.notification-context", string audience = "order-api") =>
         Tokens.CreateToken(new TokenSpec { Subject = client, ClientId = client, PrincipalType = "service", Audiences = [audience], Scope = scope });
 
     /// <summary>A storefront customer's token for <paramref name="subject"/>.</summary>

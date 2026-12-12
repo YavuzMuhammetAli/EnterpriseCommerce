@@ -10,6 +10,9 @@ public static class NotificationInfrastructureHealth
     /// <summary>Checks that decide readiness: the service cannot answer any request without them.</summary>
     public const string ReadyTag = "ready";
 
+    /// <summary>The consumer checks of <c>/health/consumer</c>: degraded, never part of readiness.</summary>
+    public const string ConsumerTag = "consumer";
+
     /// <summary>Every dependency check gives up after this long, so a hanging dependency cannot hang the probe.</summary>
     public static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
 }

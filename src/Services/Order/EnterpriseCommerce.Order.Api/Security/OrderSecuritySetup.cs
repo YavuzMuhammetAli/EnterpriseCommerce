@@ -12,8 +12,8 @@ namespace EnterpriseCommerce.Order.Api.Security;
 /// <remarks>
 /// <para>
 /// One JWT bearer scheme validates every access token locally (<see cref="ResourceServerAuthentication"/>) and accepts
-/// the customer audiences, <c>ec-storefront</c> by default, and the service audience <c>order-api</c> of the one
-/// internal endpoint (ADR-038 section 1): a merchant-portal or admin token fails validation and answers <c>401</c>.
+/// the customer audiences, <c>ec-storefront</c> by default, and the service audience <c>order-api</c> of the two
+/// internal endpoints (ADR-038 section 1, ADR-043 section 1): a merchant-portal or admin token fails validation and answers <c>401</c>.
 /// </para>
 /// <para>
 /// The <see cref="CustomerPolicy"/> requires a user token of a customer audience (<c>ec_ptype=user</c>, a subject, a
@@ -32,6 +32,9 @@ internal static class OrderSecuritySetup
     /// <summary>The allow-listed service caller of the internal fulfillment snapshot.</summary>
     public const string FulfillmentSnapshotServicePolicy = "fulfillment-snapshot-service";
 
+    /// <summary>The allow-listed service caller of the internal notification context (ADR-043 section 1).</summary>
+    public const string NotificationContextServicePolicy = "notification-context-service";
+
     public static WebApplicationBuilder AddOrderSecurity(this WebApplicationBuilder builder)
     {
         var authentication = builder.Configuration.GetSection(OrderAuthenticationSettings.SectionName).Get<OrderAuthenticationSettings>()
@@ -40,13 +43,17 @@ internal static class OrderSecuritySetup
         var snapshots = builder.Configuration.GetSection(FulfillmentSnapshotSettings.SectionName).Get<FulfillmentSnapshotSettings>()
             ?? new FulfillmentSnapshotSettings();
 
-        var problems = authentication.Validate(builder.Environment.IsDevelopment()).Concat(snapshots.Validate()).ToList();
+        var contexts = builder.Configuration.GetSection(NotificationContextSettings.SectionName).Get<NotificationContextSettings>()
+            ?? new NotificationContextSettings();
+
+        var problems = authentication.Validate(builder.Environment.IsDevelopment()).Concat(snapshots.Validate()).Concat(contexts.Validate()).ToList();
         if (problems.Count > 0)
         {
             throw new InvalidOperationException($"Invalid Order security configuration: {string.Join(" ", problems)}");
         }
 
         var snapshotClients = snapshots.AllowedClientIds.ToHashSet(StringComparer.Ordinal);
+        var contextClients = contexts.AllowedClientIds.ToHashSet(StringComparer.Ordinal);
         var userAudiences = authentication.EffectiveUserAudiences;
         builder.Services.AddSingleton(new CustomerAudiences(userAudiences));
 
@@ -69,7 +76,15 @@ internal static class OrderSecuritySetup
                     CallerClaims.HasAudience(context.User, authentication.ServiceAudience)
                     && CallerClaims.HasScope(context.User, FulfillmentSnapshotSettings.Scope)
                     && CallerClaims.ServiceClientOf(context.User) is { } client
-                    && snapshotClients.Contains(client)));
+                    && snapshotClients.Contains(client)))
+            .AddPolicy(NotificationContextServicePolicy, policy => policy
+                .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                    CallerClaims.HasAudience(context.User, authentication.ServiceAudience)
+                    && CallerClaims.HasScope(context.User, NotificationContextSettings.Scope)
+                    && CallerClaims.ServiceClientOf(context.User) is { } client
+                    && contextClients.Contains(client)));
 
         return builder;
     }

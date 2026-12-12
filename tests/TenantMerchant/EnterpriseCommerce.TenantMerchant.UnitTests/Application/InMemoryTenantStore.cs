@@ -24,6 +24,9 @@ internal sealed class InMemoryTenantStore : ITenantProvisioningStore, ITenantRea
 
     public int Inserts { get; private set; }
 
+    /// <summary>Reports every tenant with this status, to simulate a tenant that is not active (the domain has no other status yet).</summary>
+    public TenantStatus? TenantStatusOverride { get; set; }
+
     public Task<ProvisionedTenant?> FindByProvisioningKeyAsync(string clientId, string provisioningKey, CancellationToken cancellationToken) =>
         Task.FromResult(Tenants
             .Where(t => t.ProvisionedByClientId == clientId && t.ProvisioningKey == provisioningKey)
@@ -94,8 +97,14 @@ internal sealed class InMemoryTenantStore : ITenantProvisioningStore, ITenantRea
             active.Count));
     }
 
-    private static TenantView View(Tenant tenant) =>
-        new(tenant.Id, tenant.Slug, tenant.Status, tenant.CreatedAt, tenant.MerchantProfile.DisplayName);
+    private TenantView View(Tenant tenant) =>
+        new(tenant.Id, tenant.Slug, TenantStatusOverride ?? tenant.Status, tenant.CreatedAt, tenant.MerchantProfile.DisplayName);
+
+    public Task<IReadOnlyList<NotificationRecipientView>> ListNotificationRecipientsAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<NotificationRecipientView>>([.. Memberships
+            .Where(m => m.TenantId == tenantId && m.Status == MembershipStatus.Active && m.Role is MerchantRole.MerchantOwner or MerchantRole.MerchantAdmin)
+            .OrderBy(m => m.CreatedAt)
+            .Select(m => new NotificationRecipientView(m.SubjectId, m.Role))]);
 
     private static MembershipView View(Membership membership) => MembershipView.Of(membership);
 }

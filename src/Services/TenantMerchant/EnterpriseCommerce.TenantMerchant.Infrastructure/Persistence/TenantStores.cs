@@ -103,6 +103,18 @@ internal sealed class TenantReadStore(TenantMerchantDbContext context) : ITenant
                 .Where(m => m.TenantId == tenantId && m.Id == membershipId))
             .SingleOrDefaultAsync(cancellationToken));
 
+    public Task<IReadOnlyList<NotificationRecipientView>> ListNotificationRecipientsAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        SqlServerErrors.GuardAsync<IReadOnlyList<NotificationRecipientView>>("list notification recipients", async () =>
+            await context.Memberships
+                .AsNoTracking()
+                .Where(m => m.TenantId == tenantId
+                    && m.Status == MembershipStatus.Active
+                    && (m.Role == MerchantRole.MerchantOwner || m.Role == MerchantRole.MerchantAdmin))
+                .OrderBy(m => m.CreatedAt)
+                .ThenBy(m => m.Id)
+                .Select(m => new NotificationRecipientView(m.SubjectId, m.Role))
+                .ToListAsync(cancellationToken));
+
     public Task<CallerTenantPage> ListCallerTenantsAsync(string subjectId, int skip, int take, CancellationToken cancellationToken) =>
         SqlServerErrors.GuardAsync("list caller tenants", async () =>
         {

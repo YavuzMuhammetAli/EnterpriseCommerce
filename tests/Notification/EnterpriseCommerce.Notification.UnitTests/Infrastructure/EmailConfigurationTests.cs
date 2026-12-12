@@ -323,7 +323,7 @@ public sealed class EmailConfigurationTests
             development: false,
             Settings(
                 ("Email:Provider", "Smtp"), ("Email:Host", "smtp.example.com"), ("Email:Port", "587"), ("Email:Security", "StartTls"), ("Email:Username", "u"),
-                ("Email:Secret", "s"), ("Email:FromAddress", "notifications@example.com"), ("Email:Timeout", "00:00:40"), ("Delivery:LeaseDuration", "00:01:00")));
+                ("Email:Secret", "s"), ("Email:FromAddress", "notifications@example.com"), ("Email:Timeout", "00:00:40"), ("Delivery:LeaseDuration", "00:01:00"), ("ServiceClient:TokenEndpoint", "https://identity.example.com/connect/token"), ("ServiceClient:PrivateKeyPath", "/keys/unused.pem"), ("ServiceClient:Issuer", "https://identity.example.com/"), ("OrderContexts:BaseAddress", "https://order.example.com/"), ("MerchantRecipients:BaseAddress", "https://tenant-merchant.example.com/"), ("RecipientAddresses:BaseAddress", "https://identity.example.com/")));
 
         var failure = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<NotificationDeliveryOptions>>().Value);
 
@@ -337,7 +337,7 @@ public sealed class EmailConfigurationTests
             development: false,
             Settings(
                 ("Email:Provider", "Smtp"), ("Email:Host", "smtp.example.com"), ("Email:Port", "587"), ("Email:Security", "StartTls"), ("Email:Username", "u"),
-                ("Email:Secret", "s"), ("Email:FromAddress", "notifications@example.com"), ("Email:Timeout", "00:00:40"), ("Delivery:LeaseDuration", "00:01:20")));
+                ("Email:Secret", "s"), ("Email:FromAddress", "notifications@example.com"), ("Email:Timeout", "00:00:40"), ("Delivery:LeaseDuration", "00:01:20"), ("ServiceClient:TokenEndpoint", "https://identity.example.com/connect/token"), ("ServiceClient:PrivateKeyPath", "/keys/unused.pem"), ("ServiceClient:Issuer", "https://identity.example.com/"), ("OrderContexts:BaseAddress", "https://order.example.com/"), ("MerchantRecipients:BaseAddress", "https://tenant-merchant.example.com/"), ("RecipientAddresses:BaseAddress", "https://identity.example.com/")));
 
         Assert.Equal(TimeSpan.FromSeconds(80), provider.GetRequiredService<IOptions<NotificationDeliveryOptions>>().Value.LeaseDuration);
         Assert.IsType<SmtpEmailSender>(provider.GetRequiredService<IEmailSender>());

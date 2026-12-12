@@ -76,4 +76,18 @@ public sealed class SecuritySettingsTests
             Assert.NotEmpty(new FulfillmentSnapshotSettings { AllowedClientIds = [entry] }.Validate());
         }
     }
+
+    [Fact]
+    public void TheNotificationContextAllowList_IsEmptyByDefault_AndAcceptsOnlySvcClients()
+    {
+        Assert.Empty(new NotificationContextSettings().AllowedClientIds);
+        Assert.Empty(new NotificationContextSettings().Validate());
+        Assert.Empty(new NotificationContextSettings { AllowedClientIds = ["svc-notification"] }.Validate());
+        Assert.Equal("svc.order.notification-context", NotificationContextSettings.Scope);
+
+        foreach (var entry in new[] { "svc-", "bff-storefront", "", "SVC-notification" })
+        {
+            Assert.NotEmpty(new NotificationContextSettings { AllowedClientIds = [entry] }.Validate());
+        }
+    }
 }

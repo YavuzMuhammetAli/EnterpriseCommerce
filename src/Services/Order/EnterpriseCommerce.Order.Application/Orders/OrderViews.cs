@@ -120,6 +120,20 @@ public enum FulfillmentSnapshotOutcome
 /// <summary>The answer of the snapshot read: the snapshot only when the order is <c>Confirmed</c>.</summary>
 public sealed record FulfillmentSnapshotResult(FulfillmentSnapshotOutcome Outcome, FulfillmentSnapshotView? Snapshot);
 
+/// <summary>
+/// What Notification needs about an order, in any status (ADR-043 section 1): no lines, no price per line, no payment, no
+/// reservation and no idempotency data. It carries the customer subject, which no event may.
+/// </summary>
+public sealed record NotificationContextView(
+    Guid OrderId,
+    Guid TenantId,
+    string OrderNumber,
+    string CustomerSubject,
+    OrderStatus Status,
+    string Currency,
+    decimal Total,
+    int LineCount);
+
 /// <summary>The customer's reads. Every read is scoped by the customer subject: another customer's order is never found.</summary>
 public interface IOrderQueries
 {
@@ -135,4 +149,10 @@ public interface IOrderQueries
     /// customer's reads, it is not scoped by a subject: the caller is a service, authorized by its client.
     /// </summary>
     Task<FulfillmentSnapshotResult> GetFulfillmentSnapshotAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The notification context of an order in any status, or <c>null</c> (ADR-043 section 1). Like the snapshot it is not
+    /// scoped by a subject: the caller is an allow-listed service.
+    /// </summary>
+    Task<NotificationContextView?> GetNotificationContextAsync(Guid orderId, CancellationToken cancellationToken);
 }

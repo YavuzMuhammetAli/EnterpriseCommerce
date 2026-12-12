@@ -68,6 +68,13 @@ internal sealed class OrderQueries(OrderDbContext context) : IOrderQueries
                         line.LineNumber, line.ProductId, line.VariantId, line.Sku, line.Name, line.Options, line.Quantity))]));
         });
 
+    public Task<NotificationContextView?> GetNotificationContextAsync(Guid orderId, CancellationToken cancellationToken) =>
+        SqlServerErrors.GuardAsync("read notification context", async () =>
+            await context.Orders.AsNoTracking()
+                .Where(o => o.Id == orderId)
+                .Select(o => new NotificationContextView(o.Id, o.MerchantTenantId, o.OrderNumber, o.CustomerSubject, o.Status, o.Currency, o.Total, o.LineCount))
+                .SingleOrDefaultAsync(cancellationToken));
+
     public Task<Page<OrderSummaryView>> ListAsync(string customerSubject, PageRequest page, CancellationToken cancellationToken) =>
         SqlServerErrors.GuardAsync("list orders", async () =>
         {

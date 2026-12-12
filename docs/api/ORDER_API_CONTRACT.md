@@ -24,6 +24,7 @@ The HTTP API of the Order service. The cross-service conventions (problem detail
 | `POST /api/v1/orders/{orderId}/payment` | Storefront customer | [6a](#6a-pay-for-an-order) |
 | `POST /api/v1/orders/{orderId}/cancel` | Storefront customer | [6](#6-cancel-an-order) |
 | `GET /internal/v1/orders/{orderId}/fulfillment-snapshot` | Service client `svc-fulfillment` (allow-listed) | [8](#8-gateway) |
+| `GET /internal/v1/orders/{orderId}/notification-context` | Service client `svc-notification` (allow-listed) | [8](#8-gateway) |
 | `GET /health`, `/health/live`, `/health/ready`, `/health/outbox`, `/health/consumer`, `/health/checkout` | Anonymous | [ORDER_OPERATIONS.md section 3](../operations/ORDER_OPERATIONS.md#3-health) |
 
 **Rules for every endpoint:**
@@ -39,7 +40,7 @@ The HTTP API of the Order service. The cross-service conventions (problem detail
   - It is echoed on the response and added to every problem.
   - It is propagated to Cart, Catalog and Inventory, and carried in Order's events.
 - **Errors** are RFC 9457 problem details with `type` `https://errors.enterprisecommerce.example/order/<code>` (section 7). They never carry exception, SQL or dependency details.
-- **One internal endpoint exists:** the fulfillment snapshot for Fulfillment (section 8, [ADR-038](../decisions/ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md)). Nothing about the checkout saga or the Inventory reservation is exposed.
+- **Two internal endpoints exist:** the fulfillment snapshot for Fulfillment (section 8, [ADR-038](../decisions/ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md)) and, since Phase 10, the notification context for Notification (section 8, [ADR-043](../decisions/ADR-043-notification-recipient-resolution.md)). Nothing about the checkout saga or the Inventory reservation is exposed.
 
 ## 2. Authorization
 
@@ -53,7 +54,7 @@ Every customer endpoint needs a **storefront user token**, the same rule as Cart
 What is refused:
 
 - **`401`:** no token, another audience (a merchant-portal `ec-merchant` token, or a service token of another service), another issuer, an unknown signing key, an expired token, or a token that is not `at+jwt`.
-- **`403`:** a token of an allowed audience that is not a customer's user token. This includes a service token of Order's own audience `order-api`, which only the internal endpoint accepts.
+- **`403`:** a token of an allowed audience that is not a customer's user token. This includes a service token of Order's own audience `order-api`, which only the internal endpoints accept.
 - **Ignored:** tenant, role or customer claims a token might carry. The Gateway does not authorize; Order does, on every request.
 
 ## 3. Check out the cart
@@ -232,6 +233,7 @@ What is refused:
 | `404` | `order-not-found` | No such order of the caller |
 | `409` | `cart-version-mismatch`, `cart-has-unavailable-items`, `price-changed`, `cart-already-checked-out` | Section 3 |
 | `409` | `order-not-cancellable` | Section 6 |
+| `404` | `order-not-found` | Section 8: also the internal snapshot and notification context of an unknown order |
 | `409` | `order-not-confirmed` | Section 8: the internal snapshot of an order that is not `Confirmed` |
 | `409` | `order-not-payable`, `payment-already-requested`, `payment-window-elapsed` | Section 6a |
 | `409` | `concurrency-conflict` | Concurrent changes to the order kept winning. Read it and try again. |
@@ -245,7 +247,7 @@ Every problem has `type`, `title`, `status`, `instance` (`"<METHOD> <path>"`), `
 ## 8. Gateway
 
 - **Development:** the Gateway routes `/api/v1/orders/**` on `localhost:7000` to the service (port 7106).
-- **Internal paths are never routed:** every `/internal/**` path answers `404` at the Gateway. Order's one internal endpoint is called by Fulfillment directly (service to service).
+- **Internal paths are never routed:** every `/internal/**` path answers `404` at the Gateway. Order's two internal endpoints are called by Fulfillment and by Notification directly (service to service).
 
 ### The fulfillment snapshot (internal)
 
@@ -262,6 +264,22 @@ Every problem has `type`, `title`, `status`, `instance` (`"<METHOD> <path>"`), `
   - `409 order-not-confirmed`: the order exists in another status. `Confirmed` is the only status with a snapshot.
 - **Body:** `orderId`, `tenantId` (the merchant), `orderNumber`, `customerSubject`, `currency`, `confirmedAtUtc`, `orderVersion` and `lines[]` (`lineNumber`, `productId`, `variantId`, `sku`, `name`, `options[{key,value}]`, `quantity`), in line order. It carries no price, total, payment, reservation, image or idempotency data. The lines are the order's immutable snapshots, so a repeated call returns identical content.
 - **The subject** crosses this one authenticated call and is never logged or put in a message.
+
+### The notification context (internal)
+
+`GET /internal/v1/orders/{orderId}/notification-context` ([ADR-043](../decisions/ADR-043-notification-recipient-resolution.md) section 1). It lets Notification name the customer of an order, because no event carries a customer subject. The read is a query on Order's read model: no domain, event or migration change.
+
+- **Caller:** a service token (`ec_ptype=service`) with
+  - audience `order-api` (`Order:Authentication:ServiceAudience`)
+  - scope `svc.order.notification-context`
+  - a client in `Order:NotificationContexts:AllowedClientIds`: **empty by default, which denies everyone**; only `svc-` client IDs are accepted, and a different entry refuses the startup. Deployment configuration adds `svc-notification`.
+- **Refused:** `401` for no token or a token that fails validation (another audience, issuer, key, expiry), `403` for a user token, a missing scope (the fulfillment snapshot's scope included) or a client outside the allow-list.
+- **Answers:**
+  - `200` with the body below and `Cache-Control: no-store` (so does every problem of this endpoint)
+  - `404 order-not-found`: no such order
+  - the order is answered **in any status** (`Pending`, `AwaitingPayment`, `CheckoutFailed`, `Cancelled`, `Expired`, `Confirmed`): a notification about an earlier fact does not depend on the status at the time of the call
+- **Body:** `orderId`, `tenantId` (the merchant), `orderNumber`, `customerSubject`, `status`, `currency`, `total` (a number, exact to 2 decimals) and `lineCount`. It carries no line, price per line, payment, reservation or idempotency data.
+- **The subject** crosses this one authenticated call and is never logged or put in a message. Notification cross-checks `tenantId` against the event's.
 
 ## 9. Not provided
 

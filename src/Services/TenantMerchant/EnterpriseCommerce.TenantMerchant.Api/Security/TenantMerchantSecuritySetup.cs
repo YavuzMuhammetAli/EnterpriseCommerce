@@ -27,6 +27,9 @@ internal static class TenantMerchantSecuritySetup
     /// <summary>The allow-listed service caller of the internal membership verification API (ADR-025).</summary>
     public const string MembershipVerificationServicePolicy = "membership-verification-service";
 
+    /// <summary>The allow-listed service caller of the internal notification recipients API (ADR-043 section 3).</summary>
+    public const string NotificationRecipientsServicePolicy = "notification-recipients-service";
+
     /// <summary>An authenticated merchant-portal user. Membership is checked per request by the Application layer.</summary>
     public const string MerchantUserPolicy = "merchant-user";
 
@@ -38,9 +41,12 @@ internal static class TenantMerchantSecuritySetup
             ?? new ProvisioningSettings();
         var membershipVerification = builder.Configuration.GetSection(MembershipVerificationSettings.SectionName).Get<MembershipVerificationSettings>()
             ?? new MembershipVerificationSettings();
+        var notificationRecipients = builder.Configuration.GetSection(NotificationRecipientsSettings.SectionName).Get<NotificationRecipientsSettings>()
+            ?? new NotificationRecipientsSettings();
 
         var problems = authentication.Validate(builder.Environment.IsDevelopment()).Concat(provisioning.Validate())
             .Concat(membershipVerification.Validate())
+            .Concat(notificationRecipients.Validate())
             .ToList();
         if (problems.Count > 0)
         {
@@ -49,6 +55,7 @@ internal static class TenantMerchantSecuritySetup
 
         var allowedClients = provisioning.AllowedClientIds.ToHashSet(StringComparer.Ordinal);
         var verificationClients = membershipVerification.AllowedClientIds.ToHashSet(StringComparer.Ordinal);
+        var recipientClients = notificationRecipients.AllowedClientIds.ToHashSet(StringComparer.Ordinal);
         var userAudiences = authentication.EffectiveUserAudiences;
 
         builder.Services.AddResourceServerJwtBearer(new ResourceServerTokenSettings(
@@ -75,6 +82,14 @@ internal static class TenantMerchantSecuritySetup
                     && CallerClaims.HasScope(context.User, MembershipVerificationSettings.Scope)
                     && CallerClaims.ServiceClientOf(context.User) is { } client
                     && verificationClients.Contains(client)))
+            .AddPolicy(NotificationRecipientsServicePolicy, policy => policy
+                .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                    CallerClaims.HasAudience(context.User, authentication.ServiceAudience)
+                    && CallerClaims.HasScope(context.User, NotificationRecipientsSettings.Scope)
+                    && CallerClaims.ServiceClientOf(context.User) is { } client
+                    && recipientClients.Contains(client)))
             .AddPolicy(MerchantUserPolicy, policy => policy
                 .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
                 .RequireAuthenticatedUser()

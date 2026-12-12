@@ -22,6 +22,18 @@ public sealed class SecuritySettingsTests
     }
 
     [Fact]
+    public void NotificationRecipientsSettings_AreEmptyByDefault_AndAcceptOnlyServiceClients()
+    {
+        Assert.Empty(new NotificationRecipientsSettings().AllowedClientIds);
+        Assert.Empty(new NotificationRecipientsSettings().Validate());
+        Assert.Empty(new NotificationRecipientsSettings { AllowedClientIds = ["svc-notification"] }.Validate());
+        Assert.Equal("svc.tenant-merchant.notification-recipients", NotificationRecipientsSettings.Scope);
+        Assert.NotEmpty(new NotificationRecipientsSettings { AllowedClientIds = ["bff-merchant"] }.Validate());
+        Assert.NotEmpty(new NotificationRecipientsSettings { AllowedClientIds = ["svc-"] }.Validate());
+        Assert.NotEmpty(new NotificationRecipientsSettings { AllowedClientIds = [""] }.Validate());
+    }
+
+    [Fact]
     public void AuthenticationSettings_RequireAnHttpsIssuerOutsideDevelopment()
     {
         Assert.NotEmpty(new TenantMerchantAuthenticationSettings().Validate(isDevelopment: true));

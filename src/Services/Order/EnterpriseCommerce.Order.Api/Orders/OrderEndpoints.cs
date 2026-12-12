@@ -48,6 +48,18 @@ internal static class OrderEndpoints
                 return await next(context);
             })
             .MapGet("/{orderId:guid}/fulfillment-snapshot", GetFulfillmentSnapshotAsync);
+
+        // The second internal endpoint (ADR-043 section 1): Notification's context of an order in any status.
+        endpoints.MapGroup(InternalOrdersPath)
+            .RequireAuthorization(OrderSecuritySetup.NotificationContextServicePolicy)
+            .WithRequestSizeLimit()
+            .AddEndpointFilter(async (context, next) =>
+            {
+                // The context carries the customer subject: no shared cache may keep any answer, a problem included.
+                context.HttpContext.Response.Headers.CacheControl = "no-store";
+                return await next(context);
+            })
+            .MapGet("/{orderId:guid}/notification-context", GetNotificationContextAsync);
         return endpoints;
     }
 
@@ -125,6 +137,14 @@ internal static class OrderEndpoints
                 StatusCodes.Status409Conflict, "order-not-confirmed", "The order is not confirmed: it has no fulfillment snapshot."),
             _ => throw new InvalidOperationException($"No answer is defined for {result.Outcome}."),
         };
+    }
+
+    private static async Task<IResult> GetNotificationContextAsync(HttpContext httpContext, Guid orderId, IOrderQueries queries)
+    {
+        var view = await queries.GetNotificationContextAsync(orderId, httpContext.RequestAborted);
+        return view is null
+            ? Problems.Problem(StatusCodes.Status404NotFound, "order-not-found", "The order does not exist.")
+            : Results.Ok(NotificationContextResponse.From(view));
     }
 
     private static async Task<IResult> CancelAsync(HttpContext httpContext, Guid orderId, CancelOrderHandler handler)

@@ -21,6 +21,7 @@ Order runs on `https://localhost:7106` (HTTP `5106`). A checkout needs Identity,
    | Cart (7105) | `cart-checkout.ps1` / `.sh` | `Cart__Checkout__AllowedClientIds__0=svc-order` |
    | Inventory (7104) | `inventory-services.ps1` / `.sh` | `Inventory__Reservations__AllowedClientIds__0=svc-order` |
    | Fulfillment (7108), a caller of Order | `fulfillment-services.ps1` / `.sh` | `Order__FulfillmentSnapshots__AllowedClientIds__0=svc-fulfillment` (Phase 9). Until the Fulfillment development wiring generates it, set it by hand in Development. |
+   | Notification (7109), a caller of Order | the Phase 10 development wiring of `deploy/dev/bff-dev-keys.cs` (ADR-043 section 6) | `Order__NotificationContexts__AllowedClientIds__0=svc-notification`. Until the wiring generates it, set it by hand in Development. |
    | Catalog (7103) | `catalog-tenant-merchant.ps1` / `.sh` | nothing: Order reads Catalog's public product endpoint anonymously |
    | Order (7106) | `order-services.ps1` / `.sh` | `Order__ServiceClient__TokenEndpoint`, `PrivateKeyPath` and `KeyId` |
 
@@ -48,8 +49,9 @@ Every section is validated at startup. Outside Development the service refuses t
 | `Order:Database:ApplyMigrationsAtStartup` | `false` | Honoured in Development only. Elsewhere, migrations are applied as a deployment step. |
 | `Order:Authentication:Issuer` | Development: `https://localhost:7101/` | Identity's issuer. `MetadataAddress` is optional. |
 | `Order:Authentication:UserAudiences` | `ec-storefront` | The accepted customer audiences. A service token on a customer endpoint answers `403`. |
-| `Order:Authentication:ServiceAudience` | `order-api` | The audience of service tokens issued for Order: only the internal fulfillment snapshot accepts it. |
+| `Order:Authentication:ServiceAudience` | `order-api` | The audience of service tokens issued for Order: only the two internal endpoints (the fulfillment snapshot and the notification context) accept it. |
 | `Order:FulfillmentSnapshots:AllowedClientIds` | empty (denies everyone) | The `svc-` clients allowed to read `GET /internal/v1/orders/{orderId}/fulfillment-snapshot` (scope `svc.order.fulfillment-snapshots`): a deployment lists `svc-fulfillment`, and only it. A non-`svc-` entry refuses the startup. Never commit a client to it. |
+| `Order:NotificationContexts:AllowedClientIds` | empty (denies everyone) | The `svc-` clients allowed to read `GET /internal/v1/orders/{orderId}/notification-context` (scope `svc.order.notification-context`, [ADR-043](../decisions/ADR-043-notification-recipient-resolution.md)): a deployment lists `svc-notification`, and only it. A non-`svc-` entry refuses the startup. Never commit a client to it. |
 | `Order:ServiceClient:TokenEndpoint`, `Issuer`, `ClientId`, `PrivateKeyPath`, `KeyId`, `Timeout` | `ClientId` `svc-order`, `Timeout` 5 s | The `private_key_jwt` client. It obtains one token per scope and renews it once after a `401`. |
 | `Order:Cart:BaseAddress`, `Timeout` | Development: `https://localhost:7105/`, 5 s | Cart's internal hand-off (scope `svc.cart.checkout`). |
 | `Order:Catalog:BaseAddress`, `Timeout`, `MaxResponseBytes` | Development: `https://localhost:7103/`, 3 s, 1 MiB | The anonymous public product read. |

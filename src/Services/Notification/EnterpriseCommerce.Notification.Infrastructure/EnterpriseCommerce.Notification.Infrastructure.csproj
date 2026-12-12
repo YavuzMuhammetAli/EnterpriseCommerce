@@ -14,6 +14,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <!-- The SMTP adapter and the message it builds (ADR-041). The only project that references it. -->
     <PackageReference Include="MailKit" />
+    <!-- The client assertion of the service client (private_key_jwt, ADR-017), signed with the client's own key. -->
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
   </ItemGroup>
 
   <!-- The templates (ADR-040 section 9): Templates/{kind}/v{version}/{culture}.{subject|txt|html}, loaded by the renderer. -->

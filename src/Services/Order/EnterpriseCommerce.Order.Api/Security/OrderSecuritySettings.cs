@@ -91,3 +91,34 @@ internal sealed class FulfillmentSnapshotSettings
         }
     }
 }
+
+/// <summary>
+/// The internal notification context for Notification (ADR-043 section 1, ORDER_API_CONTRACT.md section 8).
+/// Configuration section <c>Order:NotificationContexts</c>.
+/// </summary>
+internal sealed class NotificationContextSettings
+{
+    public const string SectionName = "Order:NotificationContexts";
+
+    /// <summary>The scope a service token needs for the internal notification context.</summary>
+    public const string Scope = "svc.order.notification-context";
+
+    /// <summary>
+    /// The <c>svc-</c> clients allowed to read notification contexts. Empty by default, which denies every caller:
+    /// deployment configuration adds <c>svc-notification</c>.
+    /// </summary>
+    public string[] AllowedClientIds { get; set; } = [];
+
+    public IEnumerable<string> Validate()
+    {
+        foreach (var clientId in AllowedClientIds)
+        {
+            if (clientId is null
+                || !clientId.StartsWith(CallerClaims.ServiceClientPrefix, StringComparison.Ordinal)
+                || clientId.Length <= CallerClaims.ServiceClientPrefix.Length)
+            {
+                yield return $"{SectionName}:AllowedClientIds may contain only '{CallerClaims.ServiceClientPrefix}' service clients.";
+            }
+        }
+    }
+}

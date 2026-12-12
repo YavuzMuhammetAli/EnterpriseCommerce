@@ -5,6 +5,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Validates the consumers' hand-written payload checks against the committed docs/events/schemas. -->
+    <PackageReference Include="Corvus.Json.Validator" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\src\Services\Notification\EnterpriseCommerce.Notification.Api\EnterpriseCommerce.Notification.Api.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Notification\EnterpriseCommerce.Notification.Application\EnterpriseCommerce.Notification.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Notification\EnterpriseCommerce.Notification.Domain\EnterpriseCommerce.Notification.Domain.csproj" />

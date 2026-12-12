@@ -150,3 +150,25 @@ internal sealed record FulfillmentSnapshotResponse(
                 line.Quantity))]);
     }
 }
+
+/// <summary>
+/// The internal notification context (ORDER_API_CONTRACT.md section 8, ADR-043 section 1): no line, price per line,
+/// payment, reservation or idempotency data. It carries the customer subject, which no event may.
+/// </summary>
+internal sealed record NotificationContextResponse(
+    Guid OrderId,
+    Guid TenantId,
+    string OrderNumber,
+    string CustomerSubject,
+    string Status,
+    string Currency,
+    decimal Total,
+    int LineCount)
+{
+    public static NotificationContextResponse From(NotificationContextView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        return new NotificationContextResponse(
+            view.OrderId, view.TenantId, view.OrderNumber, view.CustomerSubject, view.Status.ToString(), view.Currency, view.Total, view.LineCount);
+    }
+}

@@ -1,5 +1,7 @@
+using EnterpriseCommerce.BuildingBlocks.Messaging.Consumption;
 using EnterpriseCommerce.Notification.Infrastructure;
 using EnterpriseCommerce.Notification.Infrastructure.Email;
+using EnterpriseCommerce.Notification.Infrastructure.Messaging;
 using EnterpriseCommerce.Notification.Infrastructure.Processing;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -18,18 +20,32 @@ namespace EnterpriseCommerce.Notification.Api.Diagnostics;
 /// email provider's server and the services Notification calls are never part of it.</item>
 /// </list>
 /// <c>/health/delivery</c> reports the delivery worker (disabled, failing, silent, a stale backlog, or a notification that needs
-/// an operator) as <c>Degraded</c>; it is never part of readiness. The consumer checks arrive with the consumers (M5).
+/// an operator) as <c>Degraded</c>; it is never part of readiness. <c>/health/consumer</c> reports the three inbox consumers
+/// (<c>notification.orders</c>, <c>notification.payments</c> and <c>notification.fulfillments</c>, ADR-044 section 1) as
+/// <c>Degraded</c> when an enabled one is not running, has not polled lately or is retrying a message; it is never part of readiness.
 /// </remarks>
 internal static class NotificationHealthChecks
 {
     public static IServiceCollection AddNotificationHealthChecks(this IServiceCollection services)
     {
-        services.AddHealthChecks()
+        var checks = services.AddHealthChecks()
             .AddCheck<NotificationDatabaseHealthCheck>(
                 "notification-database", failureStatus: HealthStatus.Unhealthy, tags: [NotificationInfrastructureHealth.ReadyTag], timeout: NotificationInfrastructureHealth.CheckTimeout)
             .AddCheck<EmailConfigurationHealthCheck>(
                 "notification-email-configuration", failureStatus: HealthStatus.Unhealthy, tags: [NotificationInfrastructureHealth.ReadyTag])
             .AddCheck<DeliveryHealthCheck>("notification-delivery", failureStatus: HealthStatus.Degraded, tags: [DeliveryHealthCheck.Tag]);
+
+        foreach (var (profile, name) in new[]
+        {
+            (NotificationConsumers.Orders, "consumer-orders"),
+            (NotificationConsumers.Payments, "consumer-payments"),
+            (NotificationConsumers.Fulfillments, "consumer-fulfillments"),
+        })
+        {
+            checks.Add(InboxServiceCollectionExtensions.ConsumerHealthCheck(
+                profile, name, HealthStatus.Degraded, [NotificationInfrastructureHealth.ConsumerTag], NotificationInfrastructureHealth.CheckTimeout));
+        }
+
         return services;
     }
 
@@ -39,6 +55,7 @@ internal static class NotificationHealthChecks
         endpoints.MapHealthChecks("/health", liveness).AllowAnonymous();
         endpoints.MapHealthChecks("/health/live", liveness).AllowAnonymous();
         endpoints.MapHealthChecks("/health/delivery", new HealthCheckOptions { Predicate = check => check.Tags.Contains(DeliveryHealthCheck.Tag) }).AllowAnonymous();
+        endpoints.MapHealthChecks("/health/consumer", new HealthCheckOptions { Predicate = check => check.Tags.Contains(NotificationInfrastructureHealth.ConsumerTag) }).AllowAnonymous();
         endpoints.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains(NotificationInfrastructureHealth.ReadyTag) }).AllowAnonymous();
         return endpoints;
     }
