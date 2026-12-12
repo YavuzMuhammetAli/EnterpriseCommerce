@@ -434,7 +434,7 @@ Any other member answers `400`.
 **The acceptance token is returned this once only.**
 
 - It is a single-use credential for this invitation. Only its SHA-256 hash is stored.
-- The inviter delivers it to the invitee; there is no email delivery yet (Notification does not exist).
+- The inviter delivers it to the invitee; Notification exists since Phase 10 but sends no invitation email (a deferred item of ADR-040), so there is no email delivery yet.
 - A lost response is recovered by cancelling and re-inviting.
 
 | Code | Meaning |

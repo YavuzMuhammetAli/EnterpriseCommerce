@@ -2,7 +2,7 @@
 
 These are the integration events the Payment service publishes, and the Order events it consumes. The conventions (envelope, topics, versioning, consumer obligations) are in [README.md](README.md).
 
-- **Status:** accepted with [ADR-036](../decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md), and published since Phase 8 (2026-11-29). Order is the consumer (`order.payments`).
+- **Status:** accepted with [ADR-036](../decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md), and published since Phase 8 (2026-11-29). Order (`order.payments`) and, since Phase 10, Notification (`notification.payments`, [below](#notification-consumer-notificationpayments)) are the consumers.
 - **Design:** [PHASE_8_PAYMENT.md](../architecture/PHASE_8_PAYMENT.md). **Facts:** [ADR-034](../decisions/ADR-034-payment-service-design.md) and [ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md).
 
 ## Topic
@@ -112,3 +112,17 @@ Payment applies ADR-023 section 7 through the inbox consumer of `EnterpriseComme
 - A message that fails the envelope or payload schema, a header disagreeing with the body, or an `eventVersion` missing from `publishedVersions` is dead-lettered at once.
 - A deterministic processing failure is dead-lettered after 5 attempts, with `dlt-reason: processing-failed`.
 - A transient database failure blocks the partition and is retried, never dead-lettered.
+
+## Notification consumer (`notification.payments`)
+
+Notification (Phase 10, [ADR-044](../decisions/ADR-044-notification-event-subscriptions.md)) consumes this topic. Payment's events did not change for it.
+
+| Property | Value |
+|---|---|
+| Consumer group | `notification.payments` |
+| Dead-letter topic | `notification.payments.dlt` (3 partitions, replication factor 1, 14 days locally) |
+| Handled | `PaymentFailed` v1 with the reason `Declined` (the customer's `payment-declined` email) |
+| Not handled | `PaymentSucceeded` (`OrderConfirmed` is the authoritative success, and a late success is refunded), `PaymentFailed` with `PaymentWindowElapsed` or `OrderClosed` (`OrderExpired` covers them), and `PaymentFailed` with an unknown reason (fails closed: a Warning and no email). They are acknowledged without an email. |
+| Settings | `Notification:PaymentConsumer` |
+
+A fact older than `Notification:Consumers:MaxFactAge` (72 hours by default) is recorded as `Suppressed` (`stale-fact`) and never emailed.

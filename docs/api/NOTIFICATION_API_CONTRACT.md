@@ -2,7 +2,7 @@
 
 The HTTP API of the Notification service. The cross-service conventions (problem details, `X-Correlation-ID`, paging, `ETag` and `If-Match`, the body limit) are in [README.md](README.md).
 
-- **Status:** designed in Phase 10 (2026-12-11). The security-email endpoint (M6) and the history and preferences endpoints (M7) are implemented. This document is the contract the implementation is built and tested against.
+- **Status:** **implemented in Phase 10** (designed 2026-12-11, implemented 2026-12-12, tested locally, not CI-verified): the security-email endpoint (M6) and the history and preferences endpoints (M7). This document is the contract the implementation is built and tested against. Operations: [NOTIFICATION_OPERATIONS.md](../operations/NOTIFICATION_OPERATIONS.md).
 - **Decisions:**
   - [ADR-040](../decisions/ADR-040-notification-service-design.md): the design
   - [ADR-041](../decisions/ADR-041-email-provider-port-mailkit-smtp-adapter-and-development-sink.md): the email provider
@@ -222,5 +222,5 @@ Every problem has `type`, `title`, `status`, `instance` (`"<METHOD> <path>"`), `
 - **Disabling `Security` or `OrderUpdates`,** and any per-notification opt-out.
 - **A per-recipient language:** no source of a locale exists. The default culture applies.
 - **Invitation emails** (Tenant & Merchant's handoff), password-changed and new-device notices, and refund emails (no refund events exist).
-- **Resend or delete by the customer.** An operator requeues a notification (the operations runbook, Phase 10 M8).
+- **Resend or delete by the customer.** An operator requeues a notification ([NOTIFICATION_OPERATIONS.md](../operations/NOTIFICATION_OPERATIONS.md)).
 - **An administrative view** across subjects or tenants.

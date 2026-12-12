@@ -1,16 +1,16 @@
 # Phase 10: Notification
 
-- **Status:** **design accepted 2026-12-11; implementation in progress.** Milestone M0 (this document, five ADRs and the API contract) is the design. Nothing below is implemented until its milestone is recorded in section 1. **Not CI-verified and not production-verified** (section 11).
+- **Status:** **implemented 2026-12-12** (design accepted 2026-12-11; milestones M0 to M10 complete), **tested locally** against SQL Server 2022, Kafka and a scripted SMTP server, including the security-email and checkout end-to-end suites (section 13). **Not CI-verified, not production-verified, and no real SMTP provider was ever contacted** (section 11).
 - **Decisions:** [ADR-040](../decisions/ADR-040-notification-service-design.md) (the Notification service), [ADR-041](../decisions/ADR-041-email-provider-port-mailkit-smtp-adapter-and-development-sink.md) (the email provider port, the MailKit adapter, the development sink), [ADR-042](../decisions/ADR-042-security-email-intake-and-encrypted-transient-content.md) (security-email intake, encrypted transient content, the retirement of Identity's development sink), [ADR-043](../decisions/ADR-043-notification-recipient-resolution.md) (recipient resolution through three internal endpoints), [ADR-044](../decisions/ADR-044-notification-event-subscriptions.md) (the three consumers, the matrix, the stale-fact rule). Owner decisions taken with the plan: the provider is SMTP through MailKit; security-email content is stored encrypted and transiently; the merchant "new order" email goes to active Owners and Admins with an opt-out; Identity's `DevMailSink` is removed after the end-to-end tests pass.
 - **Contracts:** [NOTIFICATION_API_CONTRACT.md](../api/NOTIFICATION_API_CONTRACT.md). No new event contract: Notification publishes nothing. The three internal endpoints of other services (ADR-043) are added to [ORDER_API_CONTRACT.md](../api/ORDER_API_CONTRACT.md), [IDENTITY_API_CONTRACT.md](../api/IDENTITY_API_CONTRACT.md) and [TENANT_MERCHANT_API_CONTRACT.md](../api/TENANT_MERCHANT_API_CONTRACT.md) as they are implemented.
-- **Operations:** `docs/operations/NOTIFICATION_OPERATIONS.md` (configuration, health, metrics, the operator requeue, dead letters, provider outage, credential rotation, production activation). **Written in M8.**
+- **Operations:** `docs/operations/NOTIFICATION_OPERATIONS.md` (configuration, health, metrics, the operator requeue, dead letters, provider outage, credential rotation, production activation). Written in M8.
 
 ## 1. Scope
 
 | Delivered when | What |
 |---|---|
 | M0 (this document) | The design documents and the API contract |
-| M1 to M10 | Everything in the table below. Each milestone is audited before the next starts, and none is recorded as delivered here until it is committed. |
+| M1 to M10 | Everything in the table below, **all implemented** (2026-12-12). Each milestone was audited before the next started. M10 is the final audit and the update of the consolidated documents. |
 
 | Item | Where | Milestone |
 |---|---|---|
@@ -282,6 +282,7 @@ Differences between the Phase 10 prompt and the approved plan, decided by the ow
 | Operated allow-lists for `svc-notification` at Order, Identity and Tenant & Merchant, and for `svc-identity` at Notification | All are empty in committed configuration |
 | A privacy review of Identity returning an address to `svc-notification` | A deliberate, narrow exception to "verdict, never address" |
 | CI verification of every suite, including the end-to-end projects | Pending the owner's push |
+| A real-provider run: the SMTP adapter has only met the scripted fake server (and, opt-in, Mailpit); STARTTLS, authentication, rate limits, provider timeouts and rejections are unverified | The adapter's classification of real provider replies is a design, not an observation |
 
 **Rollback:** if Notification is removed or down, Identity's handover fails as transient. No `Sent` is recorded, and the user re-requests the email.
 
@@ -297,6 +298,11 @@ Differences between the Phase 10 prompt and the approved plan, decided by the ow
 - A merchant's own notification history
 - Digest or batched emails
 
+**Follow-ups noticed during the audit (not Phase 10 defects):**
+
+- The other services' `Program.cs` end with `await app.RunAsync()`. The race fixed for Notification in commit `92fab5d` (the host is disposed as soon as a start fails, while a test host factory still reads its services, so a refused start surfaced as an `ObjectDisposedException` instead of its configuration error) may exist there too. Only Notification was changed; the others stay as they are until a test shows the symptom.
+- Mailpit's two tests of `Notification.IntegrationTests` (`EC_TEST_MAILPIT`, Compose profile `mailsink`) are opt-in and are not part of CI. Section 13 records whether the final audit ran them.
+
 ## 13. Test evidence
 
 **Measured 2026-12-12, in the Linux container `mcr.microsoft.com/dotnet/sdk:10.0.301` on the Compose network, against the Compose SQL Server 2022 (`2022-CU27-GDR2`) and Kafka 4.4.0 (one broker, KRaft), with `EC_REQUIRE_INFRA_TESTS=true`, `EC_TEST_SQLSERVER`, `EC_TEST_KAFKA` and, for the broker-restart test, `EC_TEST_KAFKA_RESTART_CONTAINER=enterprisecommerce-kafka-1` (the container had the Docker socket and Docker's static CLI).** `dotnet build EnterpriseCommerce.sln -c Release` ended with 0 warnings and 0 errors. **Not CI-verified:** these are local results, and the whole-solution run is the final audit's (M10).
@@ -308,7 +314,9 @@ Differences between the Phase 10 prompt and the approved plan, decided by the ow
 | `Checkout.EndToEndTests` | 31 | 0 | 1 | The existing Order, Payment and Fulfillment scenarios (18) and **13 Notification scenarios (M9)**; the skipped one is the opt-in checkout measurement |
 | `ArchitectureTests` | 620 | 0 | 0 | The layer, ownership and messaging rules, including that MailKit and the SMTP adapter stay in Notification's Infrastructure |
 
-The nine skipped tests of `Notification.IntegrationTests` are the seven opt-in measurements (section 14) and the two Mailpit tests, which need the `mailsink` profile (`EC_TEST_MAILPIT`); they were **not run**. No real SMTP provider was ever contacted: every send went to the scripted fake server (`FakeSmtpServer`), so provider behavior is a production gate (section 11).
+The nine skipped tests of `Notification.IntegrationTests` are the seven opt-in measurements (section 14) and the two Mailpit tests, which need the `mailsink` profile (`EC_TEST_MAILPIT`); they were **not run** in the milestone runs.
+
+**The final audit (M10, 2026-12-12)** ran every test project of the solution in the same container with `EC_REQUIRE_INFRA_TESTS=true` (SQL Server and Kafka together with the `mailsink` profile; MongoDB, then the cache and session Redis, in later groups to fit the Docker VM's 3.8 GiB), including the Mailpit tests (`EC_TEST_MAILPIT=mailpit:1025`: 247 passed, 7 skipped, the seven measurements) and the Playwright browser tests (18 passed in Chromium, Firefox and WebKit). All 27 test projects passed with no failures; the only skipped tests are the opt-in measurements. Still **not CI-verified**. No real SMTP provider was ever contacted: every send went to the scripted fake server (`FakeSmtpServer`), so provider behavior is a production gate (section 11).
 
 **The counterpart tests in the other services** (the three internal endpoints of ADR-043 and the Identity migration), run now by class: Order's notification context 21 passed; Tenant & Merchant's notification recipients 21 passed (integration) and 4 passed (the handler); Identity's notification address 2 passed (API), 6 passed (the decision) and 2 passed (the dispatcher payload); Identity's security-email delivery 11 passed (integration) and 18 passed (the application). None failed or was skipped. The Gateway's integration tests (164 passed) hold the Notification route. The rest of those projects ran in their own milestones and are re-run whole by M10.
 

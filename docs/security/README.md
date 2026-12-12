@@ -31,13 +31,13 @@ Accepted authentication and session security (Phase 2.2):
 | Refresh and revocation | Rotation without leeway, a redemption ledger, presenter-checked reuse detection. The security version and authorization status are the revocation authority. Authoritative changes commit in one short transaction with a whole-transaction deadlock retry. ADR-017 |
 | Credential entry | Only on Identity-hosted pages. Confirmed email required. Dedicated account status. Lockout plus progressive delay and IP throttling. ADR-017 |
 | Account security tokens | 256-bit random, SHA-256 hashed, single use, consumed atomically by POST only. [ADR-018](../decisions/ADR-018-account-security-tokens-and-security-email-delivery.md) |
-| Security emails | Delivered by Notification through an authenticated handoff, never through Kafka. The development mail sink has five isolation layers. ADR-018 |
+| Security emails | Delivered by Notification through an authenticated handoff, never through Kafka; the content is stored encrypted and only until sent or expired. Identity's development mail sink was retired in Phase 10. ADR-018, [ADR-042](../decisions/ADR-042-security-email-intake-and-encrypted-transient-content.md) |
 | Routing | Identity on its own host. The Gateway is the only trusted proxy. Forwarded headers are applied before authentication, with `ForwardLimit = 1` and host filtering. ADR-017 |
 | Logging | Codes, tokens, verifiers, `id_token_hint`, security tokens and sensitive query strings are never logged. No body or query logging for Identity. CI scans test logs for secret patterns. ADR-017 |
 
 The threat matrix, residual risks and required security tests are in [PHASE_2_2_AUTHENTICATION_FLOWS.md](../architecture/PHASE_2_2_AUTHENTICATION_FLOWS.md#10-failure-and-threat-matrix) (sections 10 and 11).
 
-**Implemented safeguards for security emails (Phase 2.3 S3, ADR-018):** confirmation tokens are minted only after the delivery worker claims a delivery, stored as SHA-256 hashes, consumed only by POST, and never logged. The development mail sink is isolated by five layers: a Debug-only project reference, `#if DEBUG` registration, a runtime guard (Development, explicit opt-in, loopback or the Compose host `mailpit`), a startup failure outside Development if its settings or assembly are present, and CI checks (architecture tests and the Release publish output).
+**Implemented safeguards for security emails (Phase 2.3 S3, ADR-018):** confirmation tokens are minted only after the delivery worker claims a delivery, stored as SHA-256 hashes, consumed only by POST, and never logged. (Historical: Identity's development mail sink, retired in Phase 10 by ADR-042.) The development mail sink was isolated by five layers: a Debug-only project reference, `#if DEBUG` registration, a runtime guard (Development, explicit opt-in, loopback or the Compose host `mailpit`), a startup failure outside Development if its settings or assembly are present, and CI checks (architecture tests and the Release publish output).
 
 **Implemented browser session security (Phase 2.3 S7, ADR-016, [BFF_API_CONTRACT.md](../api/BFF_API_CONTRACT.md)):**
 
@@ -67,7 +67,7 @@ The threat matrix, residual risks and required security tests are in [PHASE_2_2_
 - The Admin service, which calls the internal account lifecycle API, and a decision on the retention period of account security tokens and delivery records.
 - A metrics exporter, alerting and operational monitoring (observability phase).
 - MFA for platform administrators (Phase 2.2 decision D17, deferred).
-- Notification must implement the internal security email endpoint ([IDENTITY_API_CONTRACT.md section 4a](../api/IDENTITY_API_CONTRACT.md#4a-outbound-security-email-handover-to-notification-internal)). Identity refuses to start outside Development until it is configured.
+- Notification serves the internal security email endpoint since Phase 10 ([IDENTITY_API_CONTRACT.md section 4a](../api/IDENTITY_API_CONTRACT.md#4a-outbound-security-email-handover-to-notification-internal)). Identity still refuses to start outside Development until its handover is configured, and the production gates of Notification (a real SMTP provider, SPF, DKIM and DMARC, a shared Data Protection key store) are open ([PHASE_10_NOTIFICATION.md](../architecture/PHASE_10_NOTIFICATION.md#11-production-readiness-gates)).
 
 **Catalog (Phase 4, [ADR-025](../decisions/ADR-025-merchant-authorization-through-tenant-merchant-membership-verification.md)):**
 

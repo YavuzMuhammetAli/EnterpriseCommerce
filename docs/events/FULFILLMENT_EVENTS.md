@@ -2,7 +2,7 @@
 
 These are the integration events the Fulfillment service publishes, and the Order events it consumes. The conventions (envelope, topics, versioning, consumer obligations) are in [README.md](README.md).
 
-- **Status:** designed and accepted with [ADR-039](../decisions/ADR-039-fulfillment-integration-events.md) (2026-12-05, Phase 9). **Published since Phase 9 M4** (the outbox relay and the consumer are implemented; the service as a whole is still in progress, and this document changes with it). Operations: [FULFILLMENT_OPERATIONS.md](../operations/FULFILLMENT_OPERATIONS.md).
+- **Status:** designed and accepted with [ADR-039](../decisions/ADR-039-fulfillment-integration-events.md) (2026-12-05, Phase 9). **Published since Phase 9 M4** (the outbox relay and the consumer are implemented; the service is complete). Operations: [FULFILLMENT_OPERATIONS.md](../operations/FULFILLMENT_OPERATIONS.md).
 - **Design:** [PHASE_9_FULFILLMENT.md](../architecture/PHASE_9_FULFILLMENT.md). **Facts:** [ADR-037](../decisions/ADR-037-fulfillment-service-design.md) and [ADR-038](../decisions/ADR-038-order-fulfillment-snapshot-and-fulfillment-intake.md).
 - **Schemas and golden samples** (`schemas/fulfillment/<EventType>.v1.schema.json` and `samples/<EventType>.v1.json`, and the contract tests that enforce them) are committed, and enforced by `tests/Fulfillment/EnterpriseCommerce.Fulfillment.UnitTests/Infrastructure/IntegrationEventContractTests.cs`.
 
@@ -32,7 +32,7 @@ These are the integration events the Fulfillment service publishes, and the Orde
 - **Every event is published in version 1 only** (`publishedVersions: [1]`).
 - **Nothing else is published.** Preparing, packing, shipment drafts, tracking updates and the intervention flag have no consumer (ADR-039 section 1).
 - **Each event is emitted at most once per fulfillment.** A repeated command, a repeated or late closure, a redelivered Order event and an idempotent no-op emit nothing.
-- **These events have no consumer yet.** Notification is the expected first one.
+- **Notification is the consumer** of `ShipmentDispatched`, `FulfillmentDelivered` and `FulfillmentCancelled` since Phase 10 (`notification.fulfillments`, [below](#notification-consumer-notificationfulfillments)).
 
 **Never in a message** (ADR-023 section 4, ADR-039 section 1):
 
@@ -159,3 +159,18 @@ Fulfillment applies ADR-023 section 7 through the inbox consumer of `EnterpriseC
 - A transient database failure blocks the partition and is retried, never dead-lettered.
 
 **Kafka is a prerequisite of creating fulfillments only.** Order's confirmation, Payment and Inventory never wait for it.
+
+## Notification consumer (`notification.fulfillments`)
+
+Notification (Phase 10, [ADR-044](../decisions/ADR-044-notification-event-subscriptions.md)) is a consumer of this topic. Fulfillment does not know it and nothing in these contracts changed for it.
+
+| Property | Value |
+|---|---|
+| Consumer group | `notification.fulfillments` |
+| Topic | `fulfillment.events` |
+| Dead-letter topic | `notification.fulfillments.dlt` (3 partitions, replication factor 1, 14 days locally) |
+| Handled | `ShipmentDispatched` v1 (the `shipment-dispatched` email, with the carrier and the tracking reference when present), `FulfillmentDelivered` v1 (`order-delivered`), `FulfillmentCancelled` v1 (`fulfillment-cancelled`, defensive) |
+| Not handled | `FulfillmentCreated`. It is acknowledged without a processed-event record. |
+| Settings | `Notification:FulfillmentConsumer` |
+
+A fact older than `Notification:Consumers:MaxFactAge` (72 hours by default) is recorded as `Suppressed` (`stale-fact`) and never emailed, so a replay of this topic sends nothing. The recipient is resolved at send time; no event carries an address or a subject.

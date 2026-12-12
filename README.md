@@ -284,15 +284,23 @@ Naming and model: [ADR-020](docs/decisions/ADR-020-tenant-merchant-naming-and-te
 - **Events** (`FulfillmentCreated`, `ShipmentDispatched`, `FulfillmentDelivered`, `FulfillmentCancelled`) through the shared outbox, and a consumer of Order's events through the shared inbox.
 - Tested locally against SQL Server 2022 and Kafka, including an end-to-end suite of Order, Payment and Fulfillment; not CI-verified until pushed, and not production-verified. No shipping address exists yet, so a merchant cannot learn where to ship (a production gate).
 
+**Implemented (Phase 10, Notification):** the Notification service on its own SQL Server database ([PHASE_10_NOTIFICATION.md](docs/architecture/PHASE_10_NOTIFICATION.md), [ADR-040](docs/decisions/ADR-040-notification-service-design.md) to [ADR-044](docs/decisions/ADR-044-notification-event-subscriptions.md), [NOTIFICATION_API_CONTRACT.md](docs/api/NOTIFICATION_API_CONTRACT.md), [NOTIFICATION_OPERATIONS.md](docs/operations/NOTIFICATION_OPERATIONS.md)).
+
+- **Email delivery:** durable notifications with an append-only attempt history, a leased delivery worker, a retry and ambiguity policy, and a MailKit SMTP adapter behind a provider port.
+- **Security emails:** Identity hands confirmation and password reset emails over an authenticated internal endpoint; the content is stored encrypted and transiently. Identity's development mail sink is retired.
+- **Event-driven emails:** consumers of Order's, Payment's and Fulfillment's events (order confirmed and expired, payment declined, shipment dispatched and delivered, plus a merchant "new order" email), with recipients resolved at send time and a stale-fact rule.
+- **Customer API:** the notification history and the preferences of customers and merchants.
+- Tested locally against SQL Server 2022, Kafka and a scripted SMTP server, including the security-email and checkout end-to-end suites; not CI-verified until pushed, and not production-verified. No real SMTP provider has been verified (a production gate).
+
 **Not implemented yet:**
 
 - Invitation email delivery, merchant applications, subscriptions and usage (later Tenant & Merchant slices and Notification)
-- A real payment provider, customer-requested refunds, shipping addresses and carrier integrations, notifications and admin features
+- A real payment provider, customer-requested refunds, shipping addresses and carrier integrations, a real email provider, refund and password-changed emails, and admin features
 - Catalog integration events, a product image upload pipeline, and anonymous storefront browsing through the storefront BFF
-- Event consumers beyond Order's, and sagas beyond checkout
+- Further event consumers beyond Order's, Payment's, Fulfillment's and Notification's, and sagas beyond checkout
 - Application containers and Dockerfiles
 - OpenTelemetry, Prometheus, Grafana and Loki (planned as the observability phase)
-- The other two business services, Notification and Admin (only documented so far)
+- The last business service, Admin (only documented so far)
 
 ## Roadmap (indicative)
 
@@ -301,7 +309,7 @@ Naming and model: [ADR-020](docs/decisions/ADR-020-tenant-merchant-naming-and-te
 3. Observability foundation: OpenTelemetry, Collector, Prometheus, Grafana, Loki *(not started; Tenant & Merchant was authorized first)*
 4. Tenant & Merchant *(Phase 3: S1 to S4 done)*, Catalog *(Phase 4)* and Inventory *(Phase 5)*: implemented and tested locally
 5. Cart *(Phase 6)*, Order *(Phase 7)* and simulated Payment *(Phase 8)*: implemented and tested locally, completing single-merchant checkout
-6. Fulfillment *(Phase 9: implemented and tested locally)*, then Notification and Admin
+6. Fulfillment *(Phase 9)* and Notification *(Phase 10)*: implemented and tested locally; then Admin
 7. Multi-merchant checkout
 
 The order of later phases is subject to review.

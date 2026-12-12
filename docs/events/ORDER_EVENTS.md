@@ -3,6 +3,7 @@
 These are the integration events the Order service publishes, and the Inventory events it consumes. The conventions (envelope, topics, versioning, consumer obligations) are in [README.md](README.md).
 
 - **Status:** accepted with [ADR-033](../decisions/ADR-033-order-integration-events-and-the-inbox-consumer.md), and published since Phase 7 (2026-11-28). `OrderConfirmed` was added in Phase 8 (2026-11-29, [ADR-036](../decisions/ADR-036-payment-events-and-multiple-inbox-consumers.md)).
+  - Notification consumes `OrderConfirmed` and `OrderExpired` (`notification.orders`, [below](#notification-consumer-notificationorders)).
   - Payment consumes `OrderCancelled`, `OrderExpired` and `OrderConfirmed` (`payment.orders`, [PAYMENT_EVENTS.md](PAYMENT_EVENTS.md#consumed-events)).
   - Order itself is the platform's **first consumer**. It reads `ReservationExpired` from `inventory.events`, and since Phase 8 `PaymentSucceeded` and `PaymentFailed` from `payment.events` (section [Consumed events](#consumed-events)).
 - **Design:** [PHASE_7_ORDER.md](../architecture/PHASE_7_ORDER.md) and [PHASE_8_PAYMENT.md](../architecture/PHASE_8_PAYMENT.md). **Facts:** [ADR-031](../decisions/ADR-031-order-service-and-checkout-saga.md) and [ADR-035](../decisions/ADR-035-checkout-payment-and-order-confirmation.md).
@@ -169,3 +170,17 @@ Order is the first consumer of the platform. It applies ADR-023 section 7 throug
 | A mismatching payment ID or amount | No effect, still recorded, logged at Warning | No effect, still recorded, logged at Warning |
 
 **A late success never reopens an order.** Payment refunds it after `OrderCancelled` or `OrderExpired` ([PAYMENT_EVENTS.md](PAYMENT_EVENTS.md#consumed-events)).
+
+### Notification consumer (`notification.orders`)
+
+Notification (Phase 10, [ADR-044](../decisions/ADR-044-notification-event-subscriptions.md)) consumes this topic. Order's events did not change for it. The recipients come from Order's internal notification context ([ORDER_API_CONTRACT.md section 8](../api/ORDER_API_CONTRACT.md#the-notification-context-internal)), because no event carries a subject or an address.
+
+| Property | Value |
+|---|---|
+| Consumer group | `notification.orders` |
+| Dead-letter topic | `notification.orders.dlt` (3 partitions, replication factor 1, 14 days locally) |
+| Handled | `OrderConfirmed` v1 (the customer's `order-confirmed` email and the merchant's `merchant-order-received` emails to the tenant's active Owners and Admins), `OrderExpired` v1 (`order-expired`) |
+| Not handled | `OrderAwaitingPayment` and `OrderCancelled` (the customer cancels it themselves). They are acknowledged without a processed-event record. |
+| Settings | `Notification:OrderConsumer` |
+
+A fact older than `Notification:Consumers:MaxFactAge` (72 hours by default) is recorded as `Suppressed` (`stale-fact`) and never emailed.
