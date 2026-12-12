@@ -848,3 +848,77 @@ public sealed class NotificationRequeueTests
         Assert.Throws<InvalidNotificationTransitionException>(() => notification.Requeue(TestData.T0));
     }
 }
+
+public sealed class NotificationInterventionExpiryTests
+{
+    private static NotificationAggregate NeedingAnOperator()
+    {
+        var notification = TestData.Claimed(TestData.Customer());
+        notification.RequireIntervention(TestData.Owner, "template-error", TestData.T0);
+        return notification;
+    }
+
+    [Fact]
+    public void BeforeItsMaximumAge_NothingChanges()
+    {
+        var notification = NeedingAnOperator();
+
+        Assert.False(notification.ExpireIntervention(notification.ExpiresAt.AddTicks(-1)));
+
+        Assert.Equal((NotificationStatus.RequiresIntervention, "template-error"), (notification.Status, notification.LastErrorCode));
+    }
+
+    [Fact]
+    public void PastItsMaximumAge_ItFailsWithTheExpiryCode_AndCanNoLongerBeRequeued()
+    {
+        var notification = NeedingAnOperator();
+        var now = notification.ExpiresAt;
+
+        Assert.True(notification.ExpireIntervention(now));
+
+        Assert.Equal((NotificationStatus.Failed, NotificationAggregate.InterventionExpiredCode, now), (notification.Status, notification.LastErrorCode, notification.CompletedAt));
+        Assert.Null(notification.NextAttemptAt);
+        Assert.Null(notification.LeaseOwner);
+        Assert.Throws<InvalidNotificationTransitionException>(() => notification.Requeue(now));
+    }
+
+    [Theory]
+    [InlineData(NotificationStatus.Pending)]
+    [InlineData(NotificationStatus.Processing)]
+    [InlineData(NotificationStatus.Sent)]
+    [InlineData(NotificationStatus.Failed)]
+    public void OnlyANotificationWaitingForAnOperator_CanBeClosedThisWay(NotificationStatus status)
+    {
+        var notification = status switch
+        {
+            NotificationStatus.Processing => TestData.Claimed(TestData.Customer()),
+            NotificationStatus.Sent => NotificationAggregate.Restore(Snapshot(status)),
+            NotificationStatus.Failed => NotificationAggregate.Restore(Snapshot(status)),
+            _ => TestData.Customer(),
+        };
+
+        Assert.Throws<InvalidNotificationTransitionException>(() => notification.ExpireIntervention(TestData.T0.AddYears(1)));
+    }
+
+    private static NotificationSnapshot Snapshot(NotificationStatus status)
+    {
+        var source = TestData.Customer();
+        return new NotificationSnapshot
+        {
+            Id = source.Id,
+            KindKey = source.Kind.Key,
+            IdempotencyKey = source.IdempotencyKey,
+            TemplateData = source.TemplateData.Values,
+            TemplateVersion = source.TemplateVersion,
+            Culture = source.Culture,
+            Status = status,
+            AttemptCount = 0,
+            SendBudgetStart = 0,
+            Deferrals = 0,
+            ExpiresAt = source.ExpiresAt,
+            CreatedAt = source.CreatedAt,
+            SentAt = status == NotificationStatus.Sent ? TestData.T0 : null,
+            CompletedAt = TestData.T0,
+        };
+    }
+}

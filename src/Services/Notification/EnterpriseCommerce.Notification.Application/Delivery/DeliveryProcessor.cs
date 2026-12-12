@@ -152,6 +152,8 @@ public sealed partial class DeliveryProcessor(
 
         var message = new EmailMessage(notification.Id, recipient, rendered.Subject, rendered.TextBody, rendered.HtmlBody);
         var result = await SendAsync(message, cancellationToken);
+        NotificationMetrics.RecordAttempt(result.Outcome.ToString().ToLowerInvariant());
+        NotificationMetrics.RecordProviderDuration(result.Duration);
 
         var completedAt = await clock.GetUtcNowAsync(cancellationToken);
         notification.RecordOutcome(owner, result.ToAttemptResult(), completedAt, policy, jitter);
@@ -255,6 +257,11 @@ public sealed partial class DeliveryProcessor(
             return DeliveryOutcome.Discarded;
         }
 
+        if (children.Count == 0)
+        {
+            NotificationMetrics.RecordSuppressed(code);
+        }
+
         LogFannedOut(logger, parent.Id, children.Count);
         return DeliveryOutcome.FannedOut;
     }
@@ -285,6 +292,11 @@ public sealed partial class DeliveryProcessor(
         {
             LogLeaseLost(logger, notification.Id);
             return DeliveryOutcome.Discarded;
+        }
+
+        if (outcome == DeliveryOutcome.Suppressed)
+        {
+            NotificationMetrics.RecordSuppressed(code);
         }
 
         LogConcluded(logger, notification.Id, outcome.ToString(), code);

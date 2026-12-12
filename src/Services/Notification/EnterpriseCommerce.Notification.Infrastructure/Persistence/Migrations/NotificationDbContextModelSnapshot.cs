@@ -17,7 +17,7 @@ namespace EnterpriseCommerce.Notification.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -53,6 +53,355 @@ namespace EnterpriseCommerce.Notification.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_ProcessedEvents_EventVersion", "[EventVersion] >= 1");
                         });
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Notification.Infrastructure.Persistence.DeliveryAttemptRow", b =>
+                {
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("DurationMs")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(256)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(256)");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("NotificationId", "Number");
+
+                    b.ToTable("DeliveryAttempts", null, t =>
+                        {
+                            t.HasTrigger("TR_DeliveryAttempts_AppendOnly");
+
+                            t.HasCheckConstraint("CK_DeliveryAttempts_Completion", "([Outcome] = 'InFlight' AND [CompletedAt] IS NULL) OR ([Outcome] <> 'InFlight' AND [CompletedAt] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_DeliveryAttempts_DurationMs", "[DurationMs] IS NULL OR [DurationMs] >= 0");
+
+                            t.HasCheckConstraint("CK_DeliveryAttempts_Number", "[Number] >= 1");
+
+                            t.HasCheckConstraint("CK_DeliveryAttempts_Outcome", "[Outcome] IN ('InFlight', 'Accepted', 'Transient', 'Permanent', 'ConfigurationError', 'Ambiguous')");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Notification.Infrastructure.Persistence.NotificationRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("CausationId")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Culture")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<int>("Deferrals")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(200)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("LastErrorCode")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("LeaseOwner")
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTimeOffset?>("LeaseUntil")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(256)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(256)");
+
+                    b.Property<string>("RecipientRole")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("RecipientSubject")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RequestFingerprint")
+                        .HasColumnType("char(64)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("RowVersion");
+
+                    b.Property<int>("SendBudgetStart")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("SourceEventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<string>("TemplateData")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("TemplateVersion")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_Notifications_Intervention")
+                        .HasFilter("[Status] = 'RequiresIntervention'");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Notifications_IdempotencyKey");
+
+                    b.HasIndex("LeaseUntil")
+                        .HasDatabaseName("IX_Notifications_LeaseUntil")
+                        .HasFilter("[Status] = 'Processing'");
+
+                    b.HasIndex("NextAttemptAt")
+                        .HasDatabaseName("IX_Notifications_NextAttemptAt")
+                        .HasFilter("[Status] IN ('Pending', 'RetryScheduled')");
+
+                    b.HasIndex("RecipientSubject", "CreatedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("IX_Notifications_RecipientSubject_CreatedAt")
+                        .HasFilter("[RecipientSubject] IS NOT NULL");
+
+                    b.ToTable("Notifications", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Notifications_Attempts", "[Attempts] >= 0");
+
+                            t.HasCheckConstraint("CK_Notifications_Category", "[Category] IN ('Security', 'OrderUpdates', 'MerchantOrderActivity')");
+
+                            t.HasCheckConstraint("CK_Notifications_Deferrals", "[Deferrals] >= 0");
+
+                            t.HasCheckConstraint("CK_Notifications_Kind", "[Kind] IN ('account-confirmation', 'password-reset', 'order-confirmed', 'merchant-order-received', 'order-expired', 'payment-declined', 'shipment-dispatched', 'order-delivered', 'fulfillment-cancelled')");
+
+                            t.HasCheckConstraint("CK_Notifications_LastErrorCode", "[LastErrorCode] IS NULL OR [LastErrorCode] NOT LIKE '%[^a-z0-9-]%' COLLATE Latin1_General_100_BIN2");
+
+                            t.HasCheckConstraint("CK_Notifications_Lease", "([Status] = 'Processing' AND [LeaseOwner] IS NOT NULL AND [LeaseUntil] IS NOT NULL) OR ([Status] <> 'Processing' AND [LeaseOwner] IS NULL AND [LeaseUntil] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Notifications_RecipientRole", "[RecipientRole] IN ('Customer', 'MerchantMember', 'AccountHolder')");
+
+                            t.HasCheckConstraint("CK_Notifications_SecurityShape", "[Category] <> 'Security' OR ([TenantId] IS NULL AND [OrderId] IS NULL AND [RecipientSubject] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Notifications_SendBudgetStart", "[SendBudgetStart] >= 0 AND [SendBudgetStart] <= [Attempts]");
+
+                            t.HasCheckConstraint("CK_Notifications_SentAt", "([Status] = 'Sent' AND [SentAt] IS NOT NULL) OR ([Status] <> 'Sent' AND [SentAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Notifications_Status", "[Status] IN ('Pending', 'Processing', 'RetryScheduled', 'Sent', 'Failed', 'Suppressed', 'RequiresIntervention')");
+
+                            t.HasCheckConstraint("CK_Notifications_TemplateData", "ISJSON([TemplateData]) = 1");
+
+                            t.HasCheckConstraint("CK_Notifications_TemplateVersion", "[TemplateVersion] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Notification.Infrastructure.Persistence.PreferenceChangeRow", b =>
+                {
+                    b.Property<string>("Subject")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<bool>("NewValue")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("OldValue")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Subject", "Id");
+
+                    b.ToTable("PreferenceChanges", null, t =>
+                        {
+                            t.HasTrigger("TR_PreferenceChanges_AppendOnly");
+
+                            t.HasCheckConstraint("CK_PreferenceChanges_Category", "[Category] IN ('MerchantOrderActivity')");
+
+                            t.HasCheckConstraint("CK_PreferenceChanges_Changed", "[OldValue] <> [NewValue]");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Notification.Infrastructure.Persistence.PreferenceRow", b =>
+                {
+                    b.Property<string>("Subject")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("RowVersion");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Subject", "Category");
+
+                    b.ToTable("NotificationPreferences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_NotificationPreferences_Category", "[Category] IN ('MerchantOrderActivity')");
+                        });
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Notification.Infrastructure.Persistence.ProtectedContentRow", b =>
+                {
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Ciphertext")
+                        .IsRequired()
+                        .HasColumnType("varbinary(4096)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("NotificationId");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("IX_ProtectedContents_ExpiresAt");
+
+                    b.ToTable("ProtectedContents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProtectedContents_Ciphertext", "DATALENGTH([Ciphertext]) BETWEEN 1 AND 4096");
+                        });
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Notification.Infrastructure.Persistence.DeliveryAttemptRow", b =>
+                {
+                    b.HasOne("EnterpriseCommerce.Notification.Infrastructure.Persistence.NotificationRow", null)
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EnterpriseCommerce.Notification.Infrastructure.Persistence.ProtectedContentRow", b =>
+                {
+                    b.HasOne("EnterpriseCommerce.Notification.Infrastructure.Persistence.NotificationRow", null)
+                        .WithOne()
+                        .HasForeignKey("EnterpriseCommerce.Notification.Infrastructure.Persistence.ProtectedContentRow", "NotificationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

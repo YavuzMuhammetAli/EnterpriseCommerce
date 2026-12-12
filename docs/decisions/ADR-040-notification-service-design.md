@@ -63,7 +63,7 @@ States: `Pending`, `Processing`, `RetryScheduled`, `Sent`, `Failed`, `Suppressed
   - to `RequiresIntervention`: a configuration or authentication error, a second ambiguous outcome, or a recipient-contract violation.
 - **`Processing` to `Processing`:** another worker claims a row whose lease expired (recovery).
 - **Terminal:** `Sent`, `Failed`, `Suppressed`. Nothing leaves a terminal state.
-- **`RequiresIntervention` leaves only through the operator requeue to `Pending`.** A security email whose content was purged or has expired is not requeued.
+- **`RequiresIntervention` leaves through the operator requeue to `Pending`, or to `Failed` when its maximum age has passed.** A notification past its maximum age (a security email whose content was purged or has expired, or any other kind) is not requeued. The periodic sweep closes it as `Failed` with the code `intervention-expired` and deletes its encrypted content in the same transaction, so one forgotten row cannot keep `/health/delivery` `Degraded` for ever.
 - A repeated transition whose target already holds is a no-op.
 
 ### 4. Delivery: durable, leased, on database time

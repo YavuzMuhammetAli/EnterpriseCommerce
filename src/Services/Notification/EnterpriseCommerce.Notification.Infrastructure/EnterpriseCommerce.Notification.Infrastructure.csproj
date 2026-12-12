@@ -5,12 +5,13 @@
     inbox through the messaging block (ADR-044). Notification publishes nothing, so it has no outbox.
   -->
 
+  <!-- ASP.NET Core Data Protection encrypts the security-email content (ADR-042 section 4); the host registers the key ring. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
   </ItemGroup>
 
   <!-- Design-time only (dotnet ef migrations). Never flows to consumers or the published output. -->

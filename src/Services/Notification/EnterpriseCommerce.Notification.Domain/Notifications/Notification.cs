@@ -9,6 +9,64 @@ public sealed record NotificationOrigin(Guid? SourceEventId, string? Correlation
     public static NotificationOrigin None { get; } = new(null, null, null);
 }
 
+/// <summary>The stored state of a notification: what persistence hands to <see cref="Notification.Restore" />.</summary>
+public sealed record NotificationSnapshot
+{
+    public required Guid Id { get; init; }
+
+    public required string KindKey { get; init; }
+
+    public required string IdempotencyKey { get; init; }
+
+    public Guid? SourceEventId { get; init; }
+
+    public string? CorrelationId { get; init; }
+
+    public string? CausationId { get; init; }
+
+    public Guid? TenantId { get; init; }
+
+    public Guid? OrderId { get; init; }
+
+    public string? RecipientSubject { get; init; }
+
+    public required IReadOnlyDictionary<string, string> TemplateData { get; init; }
+
+    public required int TemplateVersion { get; init; }
+
+    public required string Culture { get; init; }
+
+    public required NotificationStatus Status { get; init; }
+
+    /// <summary>The send attempts made (the count, not the rows).</summary>
+    public required int AttemptCount { get; init; }
+
+    public required int SendBudgetStart { get; init; }
+
+    public required int Deferrals { get; init; }
+
+    public DateTimeOffset? NextAttemptAt { get; init; }
+
+    public string? LeaseOwner { get; init; }
+
+    public DateTimeOffset? LeaseUntil { get; init; }
+
+    public required DateTimeOffset ExpiresAt { get; init; }
+
+    public string? LastErrorCode { get; init; }
+
+    public string? ProviderMessageId { get; init; }
+
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset? SentAt { get; init; }
+
+    public DateTimeOffset? CompletedAt { get; init; }
+
+    /// <summary>The stored attempts, in any order.</summary>
+    public IReadOnlyList<DeliveryAttempt> DeliveryAttempts { get; init; } = [];
+}
+
 /// <summary>What a claim did.</summary>
 public enum ClaimResult
 {
@@ -211,6 +269,48 @@ public sealed class Notification
             parent.Culture,
             now,
             parent.ExpiresAt);
+    }
+
+    /// <summary>
+    /// Restores a notification from storage (used by persistence). It trusts the stored values and runs no creation rule: they
+    /// were validated when written, and the database constraints guard them. The kind must be one of the catalog.
+    /// </summary>
+    public static Notification Restore(NotificationSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (!NotificationKind.TryParse(snapshot.KindKey, out var kind))
+        {
+            throw new ArgumentException("The stored kind is not in the catalog.", nameof(snapshot));
+        }
+
+        var notification = new Notification(kind, TemplateData.Restore(snapshot.TemplateData))
+        {
+            Id = snapshot.Id,
+            IdempotencyKey = snapshot.IdempotencyKey,
+            SourceEventId = snapshot.SourceEventId,
+            CorrelationId = snapshot.CorrelationId,
+            CausationId = snapshot.CausationId,
+            TenantId = snapshot.TenantId,
+            OrderId = snapshot.OrderId,
+            RecipientSubject = snapshot.RecipientSubject,
+            TemplateVersion = snapshot.TemplateVersion,
+            Culture = snapshot.Culture,
+            Status = snapshot.Status,
+            Attempts = snapshot.AttemptCount,
+            SendBudgetStart = snapshot.SendBudgetStart,
+            Deferrals = snapshot.Deferrals,
+            NextAttemptAt = snapshot.NextAttemptAt,
+            LeaseOwner = snapshot.LeaseOwner,
+            LeaseUntil = snapshot.LeaseUntil,
+            ExpiresAt = snapshot.ExpiresAt,
+            LastErrorCode = snapshot.LastErrorCode,
+            ProviderMessageId = snapshot.ProviderMessageId,
+            CreatedAt = snapshot.CreatedAt,
+            SentAt = snapshot.SentAt,
+            CompletedAt = snapshot.CompletedAt,
+        };
+        notification._attempts.AddRange(snapshot.DeliveryAttempts.OrderBy(attempt => attempt.Number));
+        return notification;
     }
 
     /// <summary>Takes the lease of a due notification, or recovers the lease of a crashed holder.</summary>
@@ -424,6 +524,30 @@ public sealed class Notification
         Deferrals = 0;
         ClearLease();
         return RequeueResult.Requeued;
+    }
+
+    /// <summary>The code of a notification that waited for an operator past its maximum age.</summary>
+    public const string InterventionExpiredCode = "intervention-expired";
+
+    /// <summary>
+    /// Closes a <c>RequiresIntervention</c> notification whose maximum age has passed: it can no longer be requeued, so it
+    /// becomes <c>Failed</c> with <see cref="InterventionExpiredCode" /> (ADR-040 section 3). Returns <see langword="false" />
+    /// (and changes nothing) while the age has not passed. Any other state cannot be closed this way.
+    /// </summary>
+    public bool ExpireIntervention(DateTimeOffset now)
+    {
+        if (Status != NotificationStatus.RequiresIntervention)
+        {
+            throw new InvalidNotificationTransitionException($"A {Status} notification is not waiting for an operator.");
+        }
+
+        if (now < ExpiresAt)
+        {
+            return false;
+        }
+
+        Finish(NotificationStatus.Failed, InterventionExpiredCode, now);
+        return true;
     }
 
     private static Notification Build(

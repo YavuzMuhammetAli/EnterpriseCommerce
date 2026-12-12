@@ -23,7 +23,8 @@ public enum TransitionVerdict
 /// transition from a state to itself.</item>
 /// <item>From <c>Processing</c>: to <c>Sent</c>, <c>RetryScheduled</c>, <c>Failed</c>, <c>Suppressed</c> and
 /// <c>RequiresIntervention</c>.</item>
-/// <item><c>RequiresIntervention</c> to <c>Pending</c>: the operator requeue only.</item>
+/// <item>From <c>RequiresIntervention</c>: to <c>Pending</c> (the operator requeue) and to <c>Failed</c> (only when the
+/// maximum age has passed, code <c>intervention-expired</c>).</item>
 /// <item>Terminal states (<c>Sent</c>, <c>Failed</c>, <c>Suppressed</c>) have no way out.</item>
 /// </list>
 /// </remarks>
@@ -40,6 +41,7 @@ public static class NotificationTransitions
         (NotificationStatus.Processing, NotificationStatus.Suppressed),
         (NotificationStatus.Processing, NotificationStatus.RequiresIntervention),
         (NotificationStatus.RequiresIntervention, NotificationStatus.Pending),
+        (NotificationStatus.RequiresIntervention, NotificationStatus.Failed),
     ];
 
     /// <summary>Every allowed pair, for the exhaustive tests.</summary>

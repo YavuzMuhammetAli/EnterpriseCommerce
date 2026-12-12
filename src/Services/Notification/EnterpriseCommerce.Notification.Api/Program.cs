@@ -37,9 +37,11 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddOpenApi();
 builder.Services.AddNotificationHealthChecks();
+builder.Services.AddNotificationApplicationSettings(builder.Configuration);
 builder.Services
     .AddNotificationApplication()
     .AddNotificationInfrastructure(builder.Configuration);
+builder.AddNotificationDataProtection();
 builder.AddNotificationSecurity();
 
 var app = builder.Build();

@@ -86,6 +86,7 @@ stateDiagram-v2
     Processing --> Suppressed: preference, ineligible recipient, fan-out done
     Processing --> RequiresIntervention: configuration error, second ambiguous, contract violation
     RequiresIntervention --> Pending: operator requeue
+    RequiresIntervention --> Failed: maximum age passed (intervention-expired)
     Sent --> [*]
     Failed --> [*]
     Suppressed --> [*]
@@ -95,7 +96,7 @@ The transition table in `Notification.Domain` is the only source, and every pair
 
 - the terminal states are `Sent`, `Failed` and `Suppressed`, and nothing leaves them;
 - **`Sent` means the provider accepted the message,** never "delivered";
-- `RequiresIntervention` leaves only through the operator requeue to `Pending`, and a security email whose content is purged or expired is not requeued;
+- `RequiresIntervention` leaves through the operator requeue to `Pending`, or to `Failed` (`intervention-expired`) once its maximum age has passed, by the periodic sweep, which also deletes its encrypted content; a notification past its maximum age is not requeued;
 - a repeated transition whose target already holds is a no-op;
 - every outcome is written conditionally on the lease owner, so a worker that lost its lease changes nothing;
 - the append-only `DeliveryAttempts` record each send, with an `InFlight` attempt written before the send.

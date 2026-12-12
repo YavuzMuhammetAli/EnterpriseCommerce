@@ -18,6 +18,7 @@ public sealed class NotificationTransitionTests
         (NotificationStatus.Processing, NotificationStatus.Suppressed),
         (NotificationStatus.Processing, NotificationStatus.RequiresIntervention),
         (NotificationStatus.RequiresIntervention, NotificationStatus.Pending),
+        (NotificationStatus.RequiresIntervention, NotificationStatus.Failed),
     ];
 
     public static TheoryData<NotificationStatus, NotificationStatus> EveryPair()
@@ -46,7 +47,7 @@ public sealed class NotificationTransitionTests
     }
 
     [Fact]
-    public void TheTableHoldsExactlyTheNineAllowedPairs() =>
+    public void TheTableHoldsExactlyTheTenAllowedPairs() =>
         Assert.True(Expected.SetEquals(NotificationTransitions.AllowedPairs));
 
     [Theory]
@@ -67,9 +68,9 @@ public sealed class NotificationTransitionTests
     public void ANonTerminalState_IsNotTerminal(NotificationStatus status) => Assert.False(status.IsTerminal());
 
     [Fact]
-    public void RequiresIntervention_LeavesOnlyToPending() =>
+    public void RequiresIntervention_LeavesOnlyToPendingOrFailed() =>
         Assert.Equal(
-            [NotificationStatus.Pending],
+            [NotificationStatus.Pending, NotificationStatus.Failed],
             AllStatuses.Where(to => NotificationTransitions.Evaluate(NotificationStatus.RequiresIntervention, to) == TransitionVerdict.Allowed));
 
     [Fact]
