@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The security-email end to end (ADR-042): the real Identity and the real Notification hosts in one process, each on its own
+    SQL Server database. Identity calls Notification over its real HTTP contract with a real service token from its own
+    token endpoint (private_key_jwt), and Notification sends through the real SMTP adapter to a scripted FAKE SMTP server
+    (not a real provider). Both hosts define a global Program type, so each API project is referenced under its own extern alias.
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The scripted fake SMTP server of Notification's integration tests: a FAKE, linked so the two suites share one. -->
+    <Compile Include="..\..\Notification\EnterpriseCommerce.Notification.IntegrationTests\Infrastructure\FakeSmtpServer.cs" Link="Linked\FakeSmtpServer.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Services\Identity\EnterpriseCommerce.Identity.Api\EnterpriseCommerce.Identity.Api.csproj" Aliases="IdentityApi" />
+    <ProjectReference Include="..\..\..\src\Services\Notification\EnterpriseCommerce.Notification.Api\EnterpriseCommerce.Notification.Api.csproj" Aliases="NotificationApi" />
+  </ItemGroup>
+
+</Project>

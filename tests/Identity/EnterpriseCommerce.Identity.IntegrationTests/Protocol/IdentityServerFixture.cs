@@ -114,6 +114,12 @@ public partial class IdentityServerFixture : IAsyncLifetime
     /// <summary>A service client that holds the verification scope but is not on the verification allow-list.</summary>
     public TestClient UnlistedVerifier { get; } = new("svc-test-unlisted-verifier", audience: null);
 
+    /// <summary>A service client allowed to read notification addresses (stands in for <c>svc-notification</c>).</summary>
+    public TestClient NotificationReader { get; } = new("svc-test-notification", audience: null);
+
+    /// <summary>A service client that holds the notification-recipients scope but is not on its allow-list.</summary>
+    public TestClient UnlistedNotificationReader { get; } = new("svc-test-unlisted-notification", audience: null);
+
     /// <summary>Replaces the Notification integration; records every security email handover.</summary>
     public CapturingSecurityEmailDispatcher Dispatcher { get; } = new();
 
@@ -204,6 +210,17 @@ public partial class IdentityServerFixture : IAsyncLifetime
                 builder.UseSetting(prefix + "ServiceScopes:0:Audience", "identity-api");
             }
 
+            foreach (var recipientClient in new[] { NotificationReader, UnlistedNotificationReader })
+            {
+                var prefix = $"Identity:Clients:{++index}:";
+                builder.UseSetting(prefix + "ClientId", recipientClient.ClientId);
+                builder.UseSetting(prefix + "Kind", "Service");
+                builder.UseSetting(prefix + "JsonWebKeySet", recipientClient.JsonWebKeySet);
+                builder.UseSetting(prefix + "ServiceScopes:0:Scope", NotificationRecipientsScope);
+                builder.UseSetting(prefix + "ServiceScopes:0:Audience", "identity-api");
+            }
+
+            builder.UseSetting("Identity:NotificationRecipients:AllowedClientIds:0", NotificationReader.ClientId);
             builder.UseSetting("Identity:AccountAdministration:AllowedClientIds:0", AccountAdmin.ClientId);
             builder.UseSetting("Identity:AccountVerification:AllowedClientIds:0", EmailVerifier.ClientId);
             builder.UseSetting("Identity:SecurityEmail:RetryBaseDelay", "00:00:00.020");
@@ -240,6 +257,8 @@ public partial class IdentityServerFixture : IAsyncLifetime
         RogueService.Dispose();
         EmailVerifier.Dispose();
         UnlistedVerifier.Dispose();
+        NotificationReader.Dispose();
+        UnlistedNotificationReader.Dispose();
         GC.SuppressFinalize(this);
     }
 

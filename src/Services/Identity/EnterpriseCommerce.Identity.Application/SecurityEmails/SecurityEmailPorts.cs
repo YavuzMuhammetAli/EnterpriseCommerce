@@ -9,7 +9,8 @@ namespace EnterpriseCommerce.Identity.Application.SecurityEmails;
 /// is never persisted, and never renders the link.
 /// </summary>
 /// <param name="DeliveryId">The delivery identity. Also the idempotency key of the handover: retries reuse it.</param>
-public sealed record SecurityEmailMessage(Guid DeliveryId, SecurityTokenPurpose Purpose, string RecipientEmail, Uri Link)
+/// <param name="ExpiresAt">The token's expiry. Notification never sends an email whose link has expired (ADR-042 section 6).</param>
+public sealed record SecurityEmailMessage(Guid DeliveryId, SecurityTokenPurpose Purpose, string RecipientEmail, Uri Link, DateTimeOffset? ExpiresAt = null)
 {
     public override string ToString() => $"SecurityEmailMessage {{ DeliveryId = {DeliveryId}, Purpose = {Purpose} }}";
 }

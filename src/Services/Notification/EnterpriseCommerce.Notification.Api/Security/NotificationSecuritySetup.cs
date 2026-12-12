@@ -13,7 +13,7 @@ namespace EnterpriseCommerce.Notification.Api.Security;
 /// <c>customer</c> scheme accepts only the storefront audience, the <c>merchant</c> scheme only the merchant audience, and
 /// the <c>service</c> scheme only Notification's own service audience. Each route group's policy is bound to its own
 /// scheme, so a token of another audience fails <i>authentication</i> and answers <c>401</c>, not <c>403</c>. The policies
-/// themselves are declared with the endpoints (security-email intake in M6, history and preferences in M7).
+/// themselves are declared with the endpoints (history and preferences in M7); the security-email intake's is here.
 /// </para>
 /// <para>
 /// The fallback policy denies every endpoint that states no policy (health checks and the development OpenAPI document are
@@ -31,12 +31,18 @@ internal static class NotificationSecuritySetup
     /// <summary>The authentication scheme of service tokens (the internal endpoint).</summary>
     public const string ServiceScheme = "service";
 
+    /// <summary>The allow-listed service caller of the security-email intake (ADR-042 section 1).</summary>
+    public const string SecurityEmailServicePolicy = "security-email-service";
+
     public static WebApplicationBuilder AddNotificationSecurity(this WebApplicationBuilder builder)
     {
         var authentication = builder.Configuration.GetSection(NotificationAuthenticationSettings.SectionName).Get<NotificationAuthenticationSettings>()
             ?? new NotificationAuthenticationSettings();
 
-        var problems = authentication.Validate(builder.Environment.IsDevelopment()).ToList();
+        var callers = builder.Configuration.GetSection(SecurityEmailCallerSettings.SectionName).Get<SecurityEmailCallerSettings>()
+            ?? new SecurityEmailCallerSettings();
+
+        var problems = authentication.Validate(builder.Environment.IsDevelopment()).Concat(callers.Validate()).ToList();
         if (problems.Count > 0)
         {
             throw new InvalidOperationException($"Invalid Notification security configuration: {string.Join(" ", problems)}");
@@ -57,8 +63,19 @@ internal static class NotificationSecuritySetup
                 ServiceScheme,
                 new ResourceServerTokenSettings(authentication.Issuer!, authentication.MetadataAddress, [authentication.EffectiveServiceAudience], requireHttps));
 
+        var securityEmailClients = callers.AllowedClientIds.ToHashSet(StringComparer.Ordinal);
+        var serviceAudience = authentication.EffectiveServiceAudience;
+
         builder.Services.AddAuthorizationBuilder()
-            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAssertion(_ => false).Build());
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAssertion(_ => false).Build())
+            .AddPolicy(SecurityEmailServicePolicy, policy => policy
+                .AddAuthenticationSchemes(ServiceScheme)
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                    CallerClaims.HasAudience(context.User, serviceAudience)
+                    && CallerClaims.HasScope(context.User, SecurityEmailCallerSettings.Scope)
+                    && CallerClaims.ServiceClientOf(context.User) is { } client
+                    && securityEmailClients.Contains(client)));
 
         return builder;
     }

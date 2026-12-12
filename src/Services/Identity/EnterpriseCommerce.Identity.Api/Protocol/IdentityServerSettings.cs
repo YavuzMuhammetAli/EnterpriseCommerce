@@ -146,6 +146,32 @@ internal sealed class IdentityServerSettings
     public AccountAdministrationSettings AccountAdministration { get; set; } = new();
 
     public AccountVerificationSettings AccountVerification { get; set; } = new();
+
+    public NotificationRecipientsSettings NotificationRecipients { get; set; } = new();
+}
+
+/// <summary>
+/// The internal notification address API (IDENTITY_API_CONTRACT.md section 2.14, ADR-043 section 2). Only service clients
+/// that hold the scope <b>and</b> are listed here may call it. An empty list denies every caller. Its audience is
+/// Identity's service audience, <see cref="AccountAdministrationSettings.Audience"/>.
+/// </summary>
+internal sealed class NotificationRecipientsSettings
+{
+    /// <summary>The scope a service client must hold.</summary>
+    public const string Scope = "svc.identity.notification-recipients";
+
+    /// <summary>The service clients (<c>svc-</c> prefix) allowed to read a notification address, for example <c>svc-notification</c>.</summary>
+    public List<string> AllowedClientIds { get; set; } = [];
+
+    public IEnumerable<string> Validate()
+    {
+        foreach (var clientId in AllowedClientIds.Where(id =>
+            !id.StartsWith(ClientRegistration.ServiceClientPrefix, StringComparison.Ordinal)
+            || id.Length == ClientRegistration.ServiceClientPrefix.Length))
+        {
+            yield return $"Identity:NotificationRecipients:AllowedClientIds may only list service clients ('{clientId}').";
+        }
+    }
 }
 
 /// <summary>

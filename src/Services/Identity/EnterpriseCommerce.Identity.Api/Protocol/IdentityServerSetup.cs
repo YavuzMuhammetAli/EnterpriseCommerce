@@ -39,6 +39,9 @@ internal static class IdentityServerSetup
     /// <summary>Service tokens of the clients allowed to verify account emails (internal API only, ADR-021).</summary>
     public const string AccountVerificationPolicy = "account-verification";
 
+    /// <summary>Service tokens of the clients allowed to read a notification address (internal API only, ADR-043).</summary>
+    public const string NotificationRecipientsPolicy = "notification-recipients";
+
     private static readonly TimeSpan SsoAbsoluteLifetime = TimeSpan.FromHours(12);
 
     /// <summary>The clock skew every validator allows (ADR-017 section 4).</summary>
@@ -69,6 +72,7 @@ internal static class IdentityServerSetup
         errors.AddRange(settings.Clients.GroupBy(c => c.ClientId, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => $"Duplicate client '{g.Key}'."));
         errors.AddRange(settings.AccountAdministration.Validate());
         errors.AddRange(settings.AccountVerification.Validate());
+        errors.AddRange(settings.NotificationRecipients.Validate());
         foreach (var legacy in new[] { "SigningCertificatePath", "SigningCertificatePassword", "EncryptionCertificatePath", "EncryptionCertificatePassword" })
         {
             if (builder.Configuration.GetSection($"{IdentityServerSettings.SectionName}:Keys:{legacy}").Exists())
@@ -221,6 +225,7 @@ internal static class IdentityServerSetup
         var administration = settings.AccountAdministration;
         var administrationClients = administration.AllowedClientIds.ToHashSet(StringComparer.Ordinal);
         var verificationClients = settings.AccountVerification.AllowedClientIds.ToHashSet(StringComparer.Ordinal);
+        var recipientClients = settings.NotificationRecipients.AllowedClientIds.ToHashSet(StringComparer.Ordinal);
         services.AddAuthorizationBuilder()
             .AddPolicy(UserBearerPolicy, policy => policy
                 .AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
@@ -254,7 +259,18 @@ internal static class IdentityServerSetup
                     && context.User.HasScope(AccountVerificationSettings.Scope)
                     && CallingClientOf(context.User) is { } client
                     && client.StartsWith(ClientRegistration.ServiceClientPrefix, StringComparison.Ordinal)
-                    && verificationClients.Contains(client)));
+                    && verificationClients.Contains(client)))
+            .AddPolicy(NotificationRecipientsPolicy, policy => policy
+                .AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
+                .RequireAuthenticatedUser()
+                .RequireClaim(IdentityClaims.PrincipalType, IdentityClaims.ServicePrincipal)
+                // A service token for Identity, with the recipients scope, from an explicitly allowed service client (ADR-043).
+                .RequireAssertion(context =>
+                    context.User.GetAudiences().Contains(administration.Audience, StringComparer.Ordinal)
+                    && context.User.HasScope(NotificationRecipientsSettings.Scope)
+                    && CallingClientOf(context.User) is { } client
+                    && client.StartsWith(ClientRegistration.ServiceClientPrefix, StringComparison.Ordinal)
+                    && recipientClients.Contains(client)));
 
         return builder;
     }

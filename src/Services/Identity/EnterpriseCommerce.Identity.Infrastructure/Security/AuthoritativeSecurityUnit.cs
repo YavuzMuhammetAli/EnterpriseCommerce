@@ -39,10 +39,10 @@ internal sealed class AuthoritativeSecurityUnit(
         var account = await context.Users
             .AsNoTracking()
             .Where(user => user.Id == userId)
-            .Select(user => new { user.Status, user.EmailConfirmed, user.NormalizedEmail })
+            .Select(user => new { user.Status, user.EmailConfirmed, user.NormalizedEmail, user.Email })
             .SingleOrDefaultAsync(cancellationToken);
 
-        return account is null ? null : new Application.Accounts.AccountEmailState(account.Status, account.EmailConfirmed, account.NormalizedEmail);
+        return account is null ? null : new Application.Accounts.AccountEmailState(account.Status, account.EmailConfirmed, account.NormalizedEmail, account.Email);
     }
 
     public async Task<bool> TryRecordRefreshRedemptionAsync(

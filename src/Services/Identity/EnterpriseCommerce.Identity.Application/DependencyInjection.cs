@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<DisableAccountHandler>();
         services.AddScoped<ReactivateAccountHandler>();
         services.AddScoped<VerifyAccountEmailHandler>();
+        services.AddScoped<ResolveNotificationAddressHandler>();
         services.AddScoped<SecurityEmailScheduler>();
         services.AddScoped<SecurityEmailDeliveryProcessor>();
 

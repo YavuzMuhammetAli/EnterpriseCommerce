@@ -1,3 +1,5 @@
+using EnterpriseCommerce.BuildingBlocks.Authentication;
+
 namespace EnterpriseCommerce.Notification.Api.Security;
 
 /// <summary>
@@ -70,6 +72,37 @@ internal sealed class NotificationAuthenticationSettings
         if (distinct.Count != distinct.Distinct(StringComparer.Ordinal).Count())
         {
             yield return $"{SectionName}:MerchantAudiences, CustomerAudiences and ServiceAudience must be distinct.";
+        }
+    }
+}
+
+/// <summary>
+/// The internal security-email intake (ADR-042 section 1, NOTIFICATION_API_CONTRACT.md section 6). Configuration section
+/// <c>Notification:SecurityEmails</c> (the origins and paths of the links are read by the Application settings).
+/// </summary>
+internal sealed class SecurityEmailCallerSettings
+{
+    public const string SectionName = "Notification:SecurityEmails";
+
+    /// <summary>The scope a service token needs for the security-email handover.</summary>
+    public const string Scope = "svc.notification.security-email";
+
+    /// <summary>
+    /// The <c>svc-</c> clients allowed to hand over security emails. Empty by default, which denies every caller: deployment
+    /// configuration adds <c>svc-identity</c>.
+    /// </summary>
+    public string[] AllowedClientIds { get; set; } = [];
+
+    public IEnumerable<string> Validate()
+    {
+        foreach (var clientId in AllowedClientIds)
+        {
+            if (clientId is null
+                || !clientId.StartsWith(CallerClaims.ServiceClientPrefix, StringComparison.Ordinal)
+                || clientId.Length <= CallerClaims.ServiceClientPrefix.Length)
+            {
+                yield return $"{SectionName}:AllowedClientIds may contain only '{CallerClaims.ServiceClientPrefix}' service clients.";
+            }
         }
     }
 }

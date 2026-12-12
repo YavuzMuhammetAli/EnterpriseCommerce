@@ -34,6 +34,14 @@
 // set the Fulfillment__ServiceClient__*, Fulfillment__MembershipVerification__* and Fulfillment__OrderSnapshots__* variables
 // for `dotnet run` of Fulfillment, Tenant & Merchant's membership allow-list is in tenant-merchant-identity.ps1 / .sh,
 // and Order's snapshot allow-list is in order-services.ps1 / .sh.
+//
+// It also creates the keys of the Phase 10 Notification pair (ADR-042, ADR-043): Identity's service client svc-identity
+// (hands security emails to Notification) and Notification's service client svc-notification (reads the order context,
+// the merchant recipients and the account address). notification-services.ps1 / .sh set Notification's
+// Notification__ServiceClient__*, the three base addresses and Notification__SecurityEmails__AllowedClientIds for
+// `dotnet run` of Notification; Identity's own Identity__Notification__* settings and the allow-list of the account address
+// are in identity-clients.ps1 / .sh, Tenant & Merchant's recipients allow-list in tenant-merchant-identity.ps1 / .sh, and
+// Order's context allow-list in order-services.ps1 / .sh.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -255,8 +263,76 @@ using (var rsa = RSA.Create(3072))
     variables.Add((prefix + "ServiceScopes__1__Audience", "order-api"));
 }
 
+// The Phase 10 service clients: svc-identity (the security-email handover to Notification) and svc-notification (the three
+// recipient-resolution reads). Each has its own key outside the repository.
+string NotificationPairKey(string name, string keyId, int slot, params (string Scope, string Audience)[] scopes)
+{
+    var keyPath = Path.Combine(directory, name + ".pem");
+    using var rsa = RSA.Create(3072);
+    if (File.Exists(keyPath))
+    {
+        rsa.ImportFromPem(File.ReadAllText(keyPath));
+    }
+    else
+    {
+        File.WriteAllText(keyPath, rsa.ExportPkcs8PrivateKeyPem());
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(keyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
+    var parameters = rsa.ExportParameters(includePrivateParameters: false);
+    var jwks = JsonSerializer.Serialize(new
+    {
+        keys = new[] { new { kty = "RSA", use = "sig", alg = "RS256", kid = keyId, n = Base64Url(parameters.Modulus!), e = Base64Url(parameters.Exponent!) } },
+    });
+
+    var prefix = $"Identity__Clients__{slot}__";
+    variables.Add((prefix + "ClientId", name));
+    variables.Add((prefix + "Kind", "Service"));
+    variables.Add((prefix + "JsonWebKeySet", jwks));
+    for (var i = 0; i < scopes.Length; i++)
+    {
+        variables.Add((prefix + $"ServiceScopes__{i}__Scope", scopes[i].Scope));
+        variables.Add((prefix + $"ServiceScopes__{i}__Audience", scopes[i].Audience));
+    }
+
+    return keyPath;
+}
+
+var identityKeyPath = NotificationPairKey("svc-identity", "dev-svc-identity", deployments.Length + 5, ("svc.notification.security-email", "notification-api"));
+var notificationKeyPath = NotificationPairKey(
+    "svc-notification",
+    "dev-svc-notification",
+    deployments.Length + 6,
+    ("svc.identity.notification-recipients", "identity-api"),
+    ("svc.order.notification-context", "order-api"),
+    ("svc.tenant-merchant.notification-recipients", "tenant-merchant-api"));
+
+// Identity's own side: the handover client (ADR-042) and the allow-list of the account address read (ADR-043 section 2).
+variables.Add(("Identity__Notification__BaseAddress", "https://localhost:7109/"));
+variables.Add(("Identity__Notification__TokenEndpoint", "https://localhost:7101/connect/token"));
+variables.Add(("Identity__Notification__Issuer", "https://localhost:7101/"));
+variables.Add(("Identity__Notification__ClientId", "svc-identity"));
+variables.Add(("Identity__Notification__PrivateKeyPath", identityKeyPath));
+variables.Add(("Identity__NotificationRecipients__AllowedClientIds__0", "svc-notification"));
+
+// Notification's own settings: its service client, the three services it reads, and the one caller of the security-email intake.
+var notification = new List<(string Name, string Value)>
+{
+    ("Notification__ServiceClient__TokenEndpoint", "https://localhost:7101/connect/token"),
+    ("Notification__ServiceClient__PrivateKeyPath", notificationKeyPath),
+    ("Notification__ServiceClient__KeyId", "dev-svc-notification"),
+    ("Notification__OrderContexts__BaseAddress", "https://localhost:7106/"),
+    ("Notification__MerchantRecipients__BaseAddress", "https://localhost:7102/"),
+    ("Notification__RecipientAddresses__BaseAddress", "https://localhost:7101/"),
+    ("Notification__SecurityEmails__AllowedClientIds__0", "svc-identity"),
+};
+
 var tenantMerchant = new List<(string Name, string Value)>
 {
+    ("TenantMerchant__NotificationRecipients__AllowedClientIds__0", "svc-notification"),
     ("TenantMerchant__IdentityVerification__BaseAddress", "https://localhost:7101/"),
     ("TenantMerchant__IdentityVerification__PrivateKeyPath", serviceKeyPath),
     ("TenantMerchant__IdentityVerification__KeyId", "dev-svc-tenant-merchant"),
@@ -293,6 +369,9 @@ var order = new List<(string Name, string Value)>
 
     // The internal fulfillment snapshot (ADR-038 section 1): only svc-fulfillment, and only in these generated local scripts.
     ("Order__FulfillmentSnapshots__AllowedClientIds__0", "svc-fulfillment"),
+
+    // The internal notification context (ADR-043 section 1): only svc-notification, and only in these generated local scripts.
+    ("Order__NotificationContexts__AllowedClientIds__0", "svc-notification"),
 };
 
 // Fulfillment's own settings: its service client. Development defaults already name Order and Tenant & Merchant.
@@ -361,7 +440,7 @@ foreach (var (name, value) in inventory)
 File.WriteAllText(Path.Combine(directory, "inventory-services.ps1"), inventoryPowershell.ToString());
 File.WriteAllText(Path.Combine(directory, "inventory-services.sh"), inventoryBash.ToString());
 
-foreach (var (file, settings) in new[] { ("order-services", order), ("cart-checkout", cart), ("payment-services", payment), ("fulfillment-services", fulfillment) })
+foreach (var (file, settings) in new[] { ("order-services", order), ("cart-checkout", cart), ("payment-services", payment), ("fulfillment-services", fulfillment), ("notification-services", notification) })
 {
     var scriptPowershell = new StringBuilder("# Generated by deploy/dev/bff-dev-keys.cs. Local development only. A key path, no key.\n");
     var scriptBash = new StringBuilder("# Generated by deploy/dev/bff-dev-keys.cs. Local development only. A key path, no key.\n");
@@ -375,6 +454,6 @@ foreach (var (file, settings) in new[] { ("order-services", order), ("cart-check
     File.WriteAllText(Path.Combine(directory, file + ".sh"), scriptBash.ToString());
 }
 
-Console.WriteLine($"BFF, svc-tenant-merchant, svc-catalog, svc-inventory, svc-order and svc-fulfillment development keys and the client settings (with Payment's allow-list) are in {directory}");
+Console.WriteLine($"BFF, svc-tenant-merchant, svc-catalog, svc-inventory, svc-order, svc-fulfillment, svc-identity and svc-notification development keys and the client settings (with Payment's allow-list) are in {directory}");
 
 static string Base64Url(byte[] value) => Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');

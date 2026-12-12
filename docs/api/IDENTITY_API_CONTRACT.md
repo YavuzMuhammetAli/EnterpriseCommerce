@@ -103,6 +103,7 @@ Common status codes:
 | Revoke session | `DELETE /api/v1/users/me/sessions/{sessionId}` | REST | Bearer |
 | Account disable and reactivate | `POST /internal/v1/accounts/{accountId}/disable`, `POST /internal/v1/accounts/{accountId}/reactivate` ([section 2.12](#212-account-disablement-and-reactivation-internal)) | REST (internal) | Service token only (allow-listed `svc-` client, scope `svc.identity.account-lifecycle`) |
 | Account email verification | `POST /internal/v1/accounts/{accountId}/email-verification` ([section 2.13](#213-account-email-verification-internal)) | REST (internal) | Service token only (allow-listed `svc-` client, scope `svc.identity.account-verification`) |
+| Notification address | `GET /internal/v1/accounts/{accountId}/notification-address` ([section 2.14](#214-notification-address-internal)) | REST (internal) | Service token only (allow-listed `svc-` client, scope `svc.identity.notification-recipients`) |
 
 Page paths are implementation details of Identity.Api and are not a client contract. Clients reach the pages through `/connect/authorize` or through links that Identity issues.
 
@@ -310,6 +311,27 @@ Access tokens already issued stay valid until they expire (ADR-017 section 6). T
 
 <a id="3-jwt-access-token-claims-baseline"></a>
 
+### 2.14 Notification address (internal)
+
+**Implemented (Phase 10 M6, [ADR-043](../decisions/ADR-043-notification-recipient-resolution.md) section 2).** Called by Notification, which holds no address and cannot send an email without one. It is a narrow, deliberate exception to the "verdict, never the address" rule of section 2.13. The Gateway never routes `/internal/**`.
+
+`GET /internal/v1/accounts/{accountId}/notification-address`
+
+- **Authentication:** a service token with `ec_ptype=service`, the audience `Identity:AccountAdministration:Audience` (default `identity-api`), the scope `svc.identity.notification-recipients` (it grants nothing else, and no other scope grants it), and `sub == client_id` with the `svc-` prefix, listed in `Identity:NotificationRecipients:AllowedClientIds`. The list is empty by default, which denies every caller. Startup refuses an entry that is not a service client. A user token is `403`; a token for another audience is `401`.
+- **Request:** `accountId` is the user's `sub`, a GUID in the `D` format; anything else is `400`. No body.
+- **Decision order:** unknown account `404`; not `Active` is `Inactive`; email not confirmed is `Unverified`; otherwise `Deliverable`.
+- **Responses:**
+
+  | Code | Meaning |
+  |---|---|
+  | `200` | `{ "result": "Deliverable", "email": "user@example.test" }`, or `{ "result": "Unverified" }`, or `{ "result": "Inactive" }`. **`email` is present only for `Deliverable`.** |
+  | `400` | The account ID is not a GUID |
+  | `401`, `403` | No valid service token for Identity; a token that is not an allowed caller |
+  | `404` | Unknown account (the caller is a trusted service, so this is no enumeration risk) |
+  | `503` | The database is unavailable |
+
+- **The answer is `Cache-Control: no-store`, and the address is never logged.** Event 3511 records the verdict and the calling client only.
+
 ## 3. JWT access token claims (Accepted)
 
 Access tokens are RS256-signed JWTs with `typ: at+jwt` in the header ([ADR-017](../decisions/ADR-017-token-session-and-protocol-strategy.md) section 2).
@@ -347,15 +369,15 @@ Out of scope for this contract: MFA enrolment and external logins (social provid
 
 ## 4a. Outbound: security email handover to Notification (internal)
 
-**Defined by Identity in Phase 2.3 S3. Not yet implemented by Notification.** Identity calls it from its delivery worker (ADR-018 section 3). Until Notification provides it, Identity cannot run outside Development.
+**Defined by Identity in Phase 2.3 S3; implemented by Notification in Phase 10 M6 ([ADR-042](../decisions/ADR-042-security-email-intake-and-encrypted-transient-content.md), [NOTIFICATION_API_CONTRACT.md section 6](NOTIFICATION_API_CONTRACT.md#6-the-security-email-endpoint-internal)).** Identity calls it from its delivery worker (ADR-018 section 3). Rollout outside Development: Notification first, then Identity.
 
 `POST {Notification internal base address}/internal/v1/security-emails`
 
 | Part | Content |
 |---|---|
 | Authentication | `Authorization: Bearer <access token>`. Identity obtains it with the client credentials grant as the service client `svc-identity` (default), scope `svc.notification.security-email`, authenticating with `private_key_jwt` (typed `client-authentication+jwt`). |
-| `Idempotency-Key` | The delivery ID (a GUID). Retries of one delivery always reuse it, with the same link. Notification must treat a repeated key as the same email and answer `2xx` or `409`. |
-| Body (JSON) | `deliveryId` (GUID), `purpose` (`EmailConfirmation` or `PasswordReset`), `recipient` (email address), `link` (absolute URL that contains the token). |
+| `Idempotency-Key` | The delivery ID (a GUID). Retries of one delivery always reuse it, with the same link. Notification treats a repeated key with the same content as the same email and answers `200`; the same key with different content is `422` (permanent), never `409`. |
+| Body (JSON) | `deliveryId` (GUID), `purpose` (`EmailConfirmation` or `PasswordReset`), `recipient` (email address), `link` (absolute URL that contains the token), and the **optional** `expiresAtUtc` (the token's expiry, an ISO 8601 timestamp; Notification never sends an email whose link has expired). |
 | Responses | `2xx` or `409`: accepted. `401`, `408`, `429`, `5xx`: transient, retried. Other `4xx`: rejected, not retried. A timeout or broken connection after sending is an unknown outcome and is retried with the same key. |
 | Notification obligations | Never log, persist or forward the link or the rendered body of a security email beyond delivery (PHASE_2_2_AUTHENTICATION_FLOWS.md section 5.6.4). Authorize the calling client and scope. |
 

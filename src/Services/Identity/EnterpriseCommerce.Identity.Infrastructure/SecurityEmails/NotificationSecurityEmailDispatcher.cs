@@ -90,6 +90,7 @@ internal sealed partial class NotificationSecurityEmailDispatcher(
                 purpose = message.Purpose.ToString(),
                 recipient = message.RecipientEmail,
                 link = message.Link.AbsoluteUri,
+                expiresAtUtc = message.ExpiresAt?.ToUniversalTime(),
             }),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);

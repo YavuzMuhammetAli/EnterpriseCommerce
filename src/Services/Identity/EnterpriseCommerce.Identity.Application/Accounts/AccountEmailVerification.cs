@@ -8,7 +8,11 @@ namespace EnterpriseCommerce.Identity.Application.Accounts;
 /// <param name="Status">The account status.</param>
 /// <param name="EmailConfirmed">Whether the account's email address is confirmed.</param>
 /// <param name="NormalizedEmail">The normalized email address of the account, if any.</param>
-public sealed record AccountEmailState(AccountStatus Status, bool EmailConfirmed, string? NormalizedEmail);
+/// <param name="Email">The account's address as stored, if any. Read only for the notification address (ADR-043); it never prints.</param>
+public sealed record AccountEmailState(AccountStatus Status, bool EmailConfirmed, string? NormalizedEmail, string? Email = null)
+{
+    public override string ToString() => $"AccountEmailState {{ Status = {Status}, EmailConfirmed = {EmailConfirmed} }}";
+}
 
 /// <summary>The answer to "is this the verified email address of this active account?" (ADR-021).</summary>
 public enum AccountEmailVerificationResult
@@ -86,4 +90,68 @@ public sealed partial class VerifyAccountEmailHandler(
         Level = LogLevel.Information,
         Message = "Account email verification for subject {Subject} answered {Result} to client {ClientId}")]
     private static partial void LogVerified(ILogger logger, string subject, AccountEmailVerificationResult result, string clientId);
+}
+
+/// <summary>The kinds of answer to "may Notification write to this account?" (ADR-043 section 2).</summary>
+public enum NotificationAddressResult
+{
+    /// <summary>The account is active and its email is confirmed: the address is returned.</summary>
+    Deliverable,
+
+    /// <summary>The account is active, but its email is not confirmed.</summary>
+    Unverified,
+
+    /// <summary>The account is not active.</summary>
+    Inactive,
+
+    /// <summary>No account has this ID.</summary>
+    NotFound,
+}
+
+/// <summary>The answer. <see cref="Email"/> is set only for <see cref="NotificationAddressResult.Deliverable"/>.</summary>
+public sealed record NotificationAddressAnswer(NotificationAddressResult Result, string? Email)
+{
+    public override string ToString() => $"NotificationAddressAnswer {{ Result = {Result} }}";
+}
+
+/// <summary>
+/// Answers Notification's question for one account (ADR-043 section 2, IDENTITY_API_CONTRACT.md): a narrow exception to
+/// "a verdict, never the address" of ADR-021. The address is returned only for an active account with a confirmed email;
+/// it is never logged. The read goes through the authoritative transaction, so a database failure is a 503.
+/// </summary>
+public sealed partial class ResolveNotificationAddressHandler(
+    IAuthoritativeSecurityTransaction transaction,
+    ILogger<ResolveNotificationAddressHandler> logger)
+{
+    public const string Operation = "account-notification-address";
+
+    public async Task<NotificationAddressAnswer> HandleAsync(string accountId, string callerClientId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
+
+        var state = await transaction.ExecuteAsync(
+            Operation,
+            async (unit, ct) => TransactionDecision.Rollback(await unit.ReadAccountEmailStateAsync(accountId, ct)),
+            cancellationToken);
+
+        var answer = Evaluate(state);
+        LogResolved(logger, answer.Result, callerClientId);
+        return answer;
+    }
+
+    /// <summary>The decision, in a fixed order: unknown, then inactive, then unconfirmed, then the address.</summary>
+    public static NotificationAddressAnswer Evaluate(AccountEmailState? state) => state switch
+    {
+        null => new(NotificationAddressResult.NotFound, null),
+        { Status: not AccountStatus.Active } => new(NotificationAddressResult.Inactive, null),
+        { EmailConfirmed: false } => new(NotificationAddressResult.Unverified, null),
+        { Email: { Length: > 0 } email } => new(NotificationAddressResult.Deliverable, email),
+        _ => new(NotificationAddressResult.Unverified, null),
+    };
+
+    [LoggerMessage(
+        EventId = 3511,
+        Level = LogLevel.Information,
+        Message = "Notification address lookup answered {Result} to client {ClientId}")]
+    private static partial void LogResolved(ILogger logger, NotificationAddressResult result, string clientId);
 }

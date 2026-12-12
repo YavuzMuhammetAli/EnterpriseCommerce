@@ -25,7 +25,42 @@ internal static class InternalAccountEndpoints
 
         endpoints.MapPost("/internal/v1/accounts/{accountId}/email-verification", VerifyEmailAsync)
             .RequireAuthorization(IdentityServerSetup.AccountVerificationPolicy);
+
+        endpoints.MapGet("/internal/v1/accounts/{accountId}/notification-address", NotificationAddressAsync)
+            .RequireAuthorization(IdentityServerSetup.NotificationRecipientsPolicy)
+            .AddEndpointFilter(async (context, next) =>
+            {
+                // The answer may hold an address: no shared cache may keep any answer, a problem included.
+                context.HttpContext.Response.Headers.CacheControl = "no-store";
+                return await next(context);
+            });
         return endpoints;
+    }
+
+    /// <summary>
+    /// Answers whether the account may be written to and, only if it is active and confirmed, its address (ADR-043 section 2).
+    /// <c>404</c> for an unknown account; <c>503</c> (exception handler) without the database. The address is never logged.
+    /// </summary>
+    private static async Task<IResult> NotificationAddressAsync(
+        string accountId,
+        HttpContext httpContext,
+        ResolveNotificationAddressHandler handler,
+        CancellationToken cancellationToken)
+    {
+        if (IdentityServerSetup.CallingClientOf(httpContext.User) is not { } clientId)
+        {
+            return Results.Forbid(authenticationSchemes: [OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme]);
+        }
+
+        if (!Guid.TryParseExact(accountId, "D", out _))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>(StringComparer.Ordinal) { ["accountId"] = ["The account ID is not valid."] });
+        }
+
+        var answer = await handler.HandleAsync(accountId, clientId, cancellationToken);
+        return answer.Result == NotificationAddressResult.NotFound
+            ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The account was not found.")
+            : Results.Ok(new NotificationAddressResponse(answer.Result.ToString(), answer.Email));
     }
 
     /// <summary>
@@ -160,6 +195,9 @@ internal static class InternalAccountEndpoints
 
     /// <summary>Response body of the email verification endpoint: <c>Match</c>, <c>Mismatch</c>, <c>Unverified</c> or <c>Inactive</c>.</summary>
     internal sealed record EmailVerificationResponse(string AccountId, string Result);
+
+    /// <summary>Response body of the notification address endpoint. <c>Email</c> is omitted unless the result is <c>Deliverable</c>.</summary>
+    internal sealed record NotificationAddressResponse(string Result, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Email);
 
     /// <summary>Response body: the resulting status, and whether this request changed it.</summary>
     internal sealed record AccountStatusResponse(string AccountId, string Status, bool Changed);

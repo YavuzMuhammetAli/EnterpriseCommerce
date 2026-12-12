@@ -69,6 +69,15 @@ The internal endpoint `POST /internal/v1/accounts/{accountId}/email-verification
 - **Locally:** `dotnet run deploy/dev/bff-dev-keys.cs` generates the key outside the repository, the Identity variables (`identity-clients.ps1` or `.sh`), and Tenant & Merchant's variables (`tenant-merchant-identity.ps1` or `.sh`).
 - **Log:** event 3510 records the subject, the verdict and the calling client.
 
+### 1.4 Notification address for Notification
+
+The internal endpoint `GET /internal/v1/accounts/{accountId}/notification-address` ([IDENTITY_API_CONTRACT.md section 2.14](../api/IDENTITY_API_CONTRACT.md#214-notification-address-internal), [ADR-043](../decisions/ADR-043-notification-recipient-resolution.md)) returns the address of an active, confirmed account to Notification, and nothing else.
+
+- **Its own boundary:** the scope `svc.identity.notification-recipients` and the allow-list `Identity:NotificationRecipients:AllowedClientIds`, empty by default; deployment configuration adds `svc-notification`. Startup refuses an entry that is not a `svc-` client.
+- **Registering Notification** needs a `Service` client `svc-notification` with its `JsonWebKeySet` and the scope above for the audience `identity-api`. `dotnet run deploy/dev/bff-dev-keys.cs` generates it locally (`identity-clients.ps1` or `.sh`, and `notification-services.ps1` or `.sh`).
+- **The answer is `no-store` and the address is never logged.** Event 3511 records the verdict and the calling client.
+- **Security-email handover:** Identity calls Notification's `/internal/v1/security-emails` with `Identity:Notification:*` and now sends the token's `expiresAtUtc`. Notification must run first when rolling out.
+
 ## 2. Retention cleanup
 
 ### 2.1 Policy per record category

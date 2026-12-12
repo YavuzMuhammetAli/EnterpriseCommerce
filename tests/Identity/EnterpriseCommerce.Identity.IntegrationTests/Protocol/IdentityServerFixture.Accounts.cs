@@ -12,6 +12,24 @@ public partial class IdentityServerFixture
 
     public const string AccountVerificationScope = "svc.identity.account-verification";
 
+    public const string NotificationRecipientsScope = "svc.identity.notification-recipients";
+
+    /// <summary>Calls <c>GET /internal/v1/accounts/{accountId}/notification-address</c> with an optional bearer token.</summary>
+    public async Task<(HttpStatusCode Status, JsonElement Body, HttpResponseHeaders Headers)> CallNotificationAddressAsync(string accountId, string? bearerToken)
+    {
+        using var backChannel = CreateBackChannel();
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/internal/v1/accounts/{Uri.EscapeDataString(accountId)}/notification-address");
+        if (bearerToken is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+        }
+
+        using var response = await backChannel.SendAsync(request, TestContext.Current.CancellationToken);
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var headers = response.Headers;
+        return (response.StatusCode, JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text).RootElement.Clone(), headers);
+    }
+
     /// <summary>Obtains a client credentials access token for <paramref name="client"/> with <paramref name="scope"/>.</summary>
     public async Task<string> ServiceTokenAsync(TestClient client, string scope = AccountLifecycleScope)
     {

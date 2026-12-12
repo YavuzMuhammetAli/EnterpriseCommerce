@@ -2,6 +2,7 @@ using EnterpriseCommerce.Notification.Api.Diagnostics;
 using EnterpriseCommerce.Notification.Api.ExceptionHandling;
 using EnterpriseCommerce.Notification.Api.Hosting;
 using EnterpriseCommerce.Notification.Api.Security;
+using EnterpriseCommerce.Notification.Api.SecurityEmails;
 using EnterpriseCommerce.Notification.Application;
 using EnterpriseCommerce.Notification.Infrastructure;
 using EnterpriseCommerce.Notification.Infrastructure.Persistence;
@@ -37,7 +38,7 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddOpenApi();
 builder.Services.AddNotificationHealthChecks();
-builder.Services.AddNotificationApplicationSettings(builder.Configuration);
+builder.Services.AddNotificationApplicationSettings(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services
     .AddNotificationApplication()
     .AddNotificationInfrastructure(builder.Configuration);
@@ -77,6 +78,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapNotificationHealthChecks();
+app.MapSecurityEmailEndpoints();
 
 await app.RunAsync();
 

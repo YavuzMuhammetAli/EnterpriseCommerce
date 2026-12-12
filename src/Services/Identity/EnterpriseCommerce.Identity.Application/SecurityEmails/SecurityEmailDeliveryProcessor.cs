@@ -82,7 +82,7 @@ public sealed partial class SecurityEmailDeliveryProcessor(
             return;
         }
 
-        var message = new SecurityEmailMessage(deliveryId, delivery.Purpose, delivery.Email, BuildLink(page, generated.RawToken));
+        var message = new SecurityEmailMessage(deliveryId, delivery.Purpose, delivery.Email, BuildLink(page, generated.RawToken), token.ExpiresAt);
         await DispatchWithRetryAsync(message, cancellationToken);
     }
 

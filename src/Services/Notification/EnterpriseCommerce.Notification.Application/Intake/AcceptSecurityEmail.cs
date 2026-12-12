@@ -27,6 +27,37 @@ public sealed class SecurityEmailIntakeSettings
     /// <summary>The culture of a new notification (<c>Notification:Templates:DefaultCulture</c>).</summary>
     public string DefaultCulture { get; init; } = "en";
 
+    /// <summary>
+    /// The configuration problems: the origin list is required outside Development, every origin must be a bare absolute
+    /// <c>https</c> origin (no path, query, fragment or credentials), and both landing paths must be rooted.
+    /// </summary>
+    public IEnumerable<string> Validate(bool isDevelopment)
+    {
+        if (!isDevelopment && AllowedLinkOrigins.Count == 0)
+        {
+            yield return "Notification:SecurityEmails:AllowedLinkOrigins is required outside Development.";
+        }
+
+        foreach (var origin in AllowedLinkOrigins)
+        {
+            if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+                || uri.Scheme != Uri.UriSchemeHttps
+                || uri.UserInfo.Length > 0
+                || uri.Query.Length > 0
+                || uri.Fragment.Length > 0
+                || uri.AbsolutePath != "/")
+            {
+                yield return "Notification:SecurityEmails:AllowedLinkOrigins may contain only absolute https origins without a path, query, fragment or credentials.";
+                break;
+            }
+        }
+
+        if (!ConfirmationPath.StartsWith('/') || !ResetPath.StartsWith('/'))
+        {
+            yield return "Notification:SecurityEmails:ConfirmationPath and ResetPath must start with '/'.";
+        }
+    }
+
     internal string PathOf(SecurityEmailPurpose purpose) => purpose == SecurityEmailPurpose.EmailConfirmation ? ConfirmationPath : ResetPath;
 }
 
