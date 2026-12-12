@@ -80,7 +80,19 @@ if (app.Environment.IsDevelopment())
 app.MapNotificationHealthChecks();
 app.MapSecurityEmailEndpoints();
 
-await app.RunAsync();
+// Start and wait explicitly instead of app.RunAsync(). RunAsync disposes the host the moment the start fails, and a host that
+// refuses to start (invalid configuration, validated at startup) then races the integration tests' host factory, which still
+// reads the host's services to wait for the start: the factory reported an ObjectDisposedException instead of the
+// configuration error. A failed start now propagates unchanged; a started host is still disposed on shutdown, as RunAsync does.
+await app.StartAsync();
+try
+{
+    await app.WaitForShutdownAsync();
+}
+finally
+{
+    await app.DisposeAsync();
+}
 
 /// <summary>The entry point, visible to the integration tests' host factory.</summary>
 public partial class Program;
