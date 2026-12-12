@@ -55,7 +55,7 @@ internal sealed class SigningKeysHealthCheck(KeyRing ring, TimeProvider timeProv
 
 /// <summary>
 /// Readiness: security emails have a delivery adapter. Outside Development, startup already refuses to run without the
-/// Notification integration (ADR-018 section 3); in Development without it or the mail sink, deliveries fail (Degraded).
+/// Notification integration (ADR-018 section 3); in Development without it, deliveries fail permanently and are logged (Degraded).
 /// </summary>
 internal sealed class SecurityEmailDeliveryHealthCheck(
     ISecurityEmailDispatcher dispatcher,

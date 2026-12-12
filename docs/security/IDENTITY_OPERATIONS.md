@@ -325,7 +325,7 @@ These keys are **not** the token keys. ASP.NET Core Data Protection protects:
 | Endpoint | Identity | BFF |
 |---|---|---|
 | `/health/live` | Process only | Process only |
-| `/health/ready` | Database (Unhealthy). Active signing and encryption keys: Unhealthy once expired, Degraded within 14 days of expiry. Security email adapter: Degraded in Development without one. Retention and reconciliation workers: Degraded after three missed intervals, never Unhealthy. | Session Redis (`noeviction`) |
+| `/health/ready` | Database (Unhealthy). Active signing and encryption keys: Unhealthy once expired, Degraded within 14 days of expiry. Security email adapter: Degraded in Development without the Notification client (deliveries fail permanently and are logged; Identity's own development mail sink was retired in Phase 10). Retention and reconciliation workers: Degraded after three missed intervals, never Unhealthy. | Session Redis (`noeviction`) |
 | `/health` | Liveness (unchanged) | Session Redis (unchanged S7 behaviour) |
 
 - **Status codes.** Degraded answers `200` and Unhealthy `503`.
@@ -382,7 +382,7 @@ None of these is complete.
 | A shared, protected and persistent Data Protection volume per environment and BFF deployment, plus a multi-instance rolling restart (SSO cookies, antiforgery tokens, BFF sessions and key rollover across instances) | A deployment task. Not verified. |
 | A rotation procedure for the Data Protection key-encryption certificate | Not implemented. Replacing the certificate today makes the existing keys unreadable (section 4). |
 | Admin service integration: the real Admin service with its `svc-admin` registration, and MFA for administrators (D17) | Admin does not exist, and the internal API is tested with a test client. MFA is deferred (PHASE_2_2 section 11.3). |
-| Notification integration: its internal security email endpoint | Not implemented. Identity refuses to start outside Development without it (ADR-018). |
+| Notification integration: its internal security email endpoint | Implemented in Phase 10 (ADR-042). Identity refuses to start outside Development without it (ADR-018). |
 | The deployed `svc-tenant-merchant` registration and key (section 1.3) | Configuration only. Tested with real client-credentials tokens in the BFF end-to-end suite; no deployed key store exists. |
 | Real Safari on macOS and iOS | Open (ADR-016 section 8). Playwright WebKit is no evidence (finding I26). |
 | A metrics exporter, dashboards, alerting and operational monitoring | Observability phase. The alert candidates are in section 6. |

@@ -238,7 +238,7 @@ public sealed class SecurityEmailDeliveryTests(SqlServerTestDatabase database) :
     }
 
     [Fact]
-    public async Task WithoutTheDevelopmentMailSink_TheNotificationIntegrationIsTheSingleDispatcher()
+    public async Task TheNotificationIntegrationIsTheSingleDispatcher()
     {
         database.RequireAvailable();
         await using var services = IdentityTestServices.Build(database);

@@ -1,6 +1,6 @@
 # ADR-018: Account Security Tokens and Security Email Delivery
 
-- **Status:** Accepted. Section 4 (the development-only mail sink) is amended by [ADR-042](ADR-042-security-email-intake-and-encrypted-transient-content.md) (2026-12-11, Phase 10): the sink is retired from Identity after the Identity-to-Notification end-to-end tests pass, and Notification's own development sink replaces it. Section 3's handover is implemented by Notification (ADR-042).
+- **Status:** Accepted. Section 4 (the development-only mail sink) is amended by [ADR-042](ADR-042-security-email-intake-and-encrypted-transient-content.md) (2026-12-11, Phase 10): the sink was retired from Identity once the Identity-to-Notification end-to-end tests passed, and Notification's own development sink replaces it (the five layers below describe the retired design). Section 3's handover is implemented by Notification (ADR-042).
 - **Date:** 2026-11-18
 - **Phase:** 2.2 (authentication flows and security design)
 - **Resolves:** ADR-015 open question O9 (email confirmation and password reset token semantics), and decisions D10, D11 and D13 of [PHASE_2_2_AUTHENTICATION_FLOWS.md](../architecture/PHASE_2_2_AUTHENTICATION_FLOWS.md#11-decisions-and-implementation-plan). It supersedes no earlier ADR.
@@ -50,6 +50,8 @@ The emails that carry these tokens are credentials in transit. Notification owns
 - **Notification not yet implemented:** Identity refuses to start outside Development unless a production delivery adapter is configured. Until the Notification service exists, Identity can only run in Development.
 
 ### 4. Development-only mail sink
+
+> **Retired in Phase 10 ([ADR-042](ADR-042-security-email-intake-and-encrypted-transient-content.md) section 7).** The project, its Debug-only reference, the registration, the guard and the CI assembly check no longer exist. This section is kept as the record of the original decision. What replaced the CI check: no published settings file may select a development sink.
 
 A development adapter delivers security emails to a local mail sink, for example a loopback SMTP catcher in a Compose profile. It is isolated by **all five layers**:
 

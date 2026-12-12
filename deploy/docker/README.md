@@ -128,18 +128,21 @@ docker compose exec redis-sessions redis-cli config get maxmemory-policy   # noe
 
 The observability stack (OpenTelemetry Collector, Prometheus, Grafana, Loki) is planned for a later phase and will be added as separate profiles (for example `observability`).
 
-## Development mail sink (Identity security emails)
+## Development mail sink (security and order emails)
 
-Identity sends confirmation emails through the Notification integration. Notification is not implemented yet, so in
-Development you can route them to a local mail catcher instead (ADR-018 section 4):
+Identity hands security emails to Notification, and Notification delivers every email. In Development, point Notification's
+SMTP adapter at the local mail catcher (ADR-041 section 6). Identity's own development sink was retired in Phase 10.
 
 ```bash
 docker compose --profile mailsink up -d --wait
-# Debug build of Identity.Api, Development environment, explicit opt-in (never committed):
-Identity__DevelopmentMailSink__Enabled=true dotnet run --project src/Services/Identity/EnterpriseCommerce.Identity.Api --launch-profile https
+# Load identity-clients before Identity and notification-services before Notification (dotnet run deploy/dev/bff-dev-keys.cs),
+# then run Notification in Development with the sink provider (never committed):
+Notification__Email__Provider=DevelopmentSink Notification__Email__Host=localhost Notification__Email__Port=1025 \
+  Notification__Email__Security=None Notification__Email__FromAddress=notifications@example.test \
+  dotnet run --project src/Services/Notification/EnterpriseCommerce.Notification.Api --launch-profile https
 # Open http://localhost:8025 to read the emails.
 docker compose --profile mailsink down
 ```
 
-The sink is accepted only on loopback or the Compose host `mailpit`. Release builds do not contain it, and outside
-Development Identity refuses to start if its settings or assembly are present.
+The sink provider is accepted only on loopback or the Compose host `mailpit`, with no TLS and no credentials, and it is
+refused outside Development.

@@ -1466,7 +1466,7 @@ The owner approved the decisions on 2026-11-18. **The ADRs are the decision sour
 - **Fail closed:** a missing security-version record, an unreadable security state or an exhausted retry never issues a token. A database outage returns `503` without clearing the Identity cookie.
 - **Forwarded headers** are applied explicitly before authentication (PoC-14). Only the Gateway is trusted, with `ForwardLimit = 1` and host filtering.
 - **Secrets:** no plaintext passwords, refresh tokens or security tokens are stored. Nothing secret appears in responses or logs. Secrets are compared in constant time.
-- **Email:** Identity cannot start outside Development without a production delivery adapter. The development mail sink follows the five isolation layers of ADR-018.
+- **Email:** Identity cannot start outside Development without a production delivery adapter. The development mail sink followed the five isolation layers of ADR-018 (retired in Phase 10, ADR-042 section 7: Notification's development sink replaces it).
 - **Packages:** OpenIddict 7.9.0 or later. ASP.NET Core Identity and EF Core on the pinned .NET 10 servicing release. Everything goes through Central Package Management.
 
 ### 11.3 Deferred decisions
@@ -1510,7 +1510,7 @@ These belong to the normal automated test suite of Phase 2.3. They are not separ
 | Transactions | Password reset concurrent with refresh. Logout-all concurrent with refresh. |
 | Security tokens | Single-use consumption race (exactly one winner), rollback on policy failure, no raw token persisted, supersession on resend |
 | Email | **Worker claim versus status-only reconciliation (the planned PoC-15, never executed as a PoC)** |
-| Email | The five isolation layers of the development mail sink (architecture tests, publish-output check) |
+| Email | The five isolation layers of the development mail sink (architecture tests, publish-output check); superseded by Phase 10: no committed settings select a development sink |
 | Routing | Forwarded headers applied before authentication. Host-header spoofing does not influence discovery. |
 | Tokens | Service-side validation of issuer, audience, algorithm, `typ` and skew. PKCE downgrade rejected (U1). Signing key pre-publication (V26). |
 | Logging | Sensitive-log redaction over full flows, plus a CI scan of test logs for secret patterns |

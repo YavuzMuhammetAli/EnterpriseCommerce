@@ -13,12 +13,6 @@ public enum ProjectKind
     /// </summary>
     Bff,
     BuildingBlock,
-
-    /// <summary>
-    /// A development-only adapter of a service (<c>EnterpriseCommerce.{Service}.Dev*</c>), for example the Identity
-    /// development mail sink (ADR-018 section 4). Stricter rules apply: see DevelopmentAdapterTests.
-    /// </summary>
-    DevelopmentAdapter,
     Unknown,
 }
 
@@ -53,8 +47,6 @@ public sealed record SourceProject(
         var segments = relativePath.Split('/');
         var (kind, service, layer) = segments switch
         {
-            ["src", "Services", var svc, _, _] when name.StartsWith($"{RootNamespace}.{svc}.Dev", StringComparison.Ordinal)
-                => (ProjectKind.DevelopmentAdapter, svc, (string?)null),
             ["src", "Services", var svc, _, _] => (ProjectKind.ServiceLayer, svc, name.Split('.').Last()),
             ["src", "Gateway", _, _] => (ProjectKind.Gateway, (string?)null, (string?)null),
             ["src", "Bff", _, _] => (ProjectKind.Bff, null, null),

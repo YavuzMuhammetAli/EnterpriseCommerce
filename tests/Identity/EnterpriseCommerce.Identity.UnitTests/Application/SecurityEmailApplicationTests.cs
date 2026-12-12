@@ -80,35 +80,4 @@ public sealed class SecurityEmailApplicationTests
         configured.ClientId = "bff-storefront";
         Assert.False(configured.IsConfigured);
     }
-
-    [Fact]
-    public void MailSinkGuard_OutsideDevelopment_FailsOnAnySinkSettingOrAssembly()
-    {
-        Assert.NotNull(SecurityEmailSetup.Evaluate(false, sectionPresent: true, new DevelopmentMailSinkSettings(), assemblyPresent: false).Error);
-        Assert.NotNull(SecurityEmailSetup.Evaluate(false, sectionPresent: false, new DevelopmentMailSinkSettings(), assemblyPresent: true).Error);
-        Assert.Equal(new DevelopmentMailSinkDecision(false, null), SecurityEmailSetup.Evaluate(false, false, new DevelopmentMailSinkSettings(), false));
-    }
-
-    [Theory]
-    [InlineData(false, "127.0.0.1", false, null)] // no opt-in: never registered
-    [InlineData(true, "127.0.0.1", true, null)]
-    [InlineData(true, "::1", true, null)]
-    [InlineData(true, "localhost", true, null)]
-    [InlineData(true, "mailpit", true, null)]
-    [InlineData(true, "smtp.example.com", false, "Host")]
-    [InlineData(true, "10.0.0.8", false, "Host")]
-    public void MailSinkGuard_InDevelopment_RequiresOptInAndALocalHost(bool enabled, string host, bool register, string? errorFragment)
-    {
-        var decision = SecurityEmailSetup.Evaluate(true, true, new DevelopmentMailSinkSettings { Enabled = enabled, Host = host }, assemblyPresent: true);
-
-        Assert.Equal(register, decision.Register);
-        if (errorFragment is null)
-        {
-            Assert.Null(decision.Error);
-        }
-        else
-        {
-            Assert.Contains(errorFragment, decision.Error, StringComparison.Ordinal);
-        }
-    }
 }

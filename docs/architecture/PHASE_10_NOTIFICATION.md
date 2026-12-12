@@ -67,7 +67,7 @@ Read from the accepted ADRs, the contracts and the code before any design decisi
 - **No email or templating package exists** in `Directory.Packages.props`.
 - **No per-service rate limiter exists.** Only the Gateway and Identity have one.
 - **No documentation link validator exists** in the repository.
-- **Compose holds infrastructure only** and the repository has no Dockerfile. Services start with `dotnet run`. The `mailsink` profile (Mailpit) exists and serves Identity today.
+- **Compose holds infrastructure only** and the repository has no Dockerfile. Services start with `dotnet run`. The `mailsink` profile (Mailpit) serves Notification's development sink (Identity's own sink was retired).
 - **Next numbers:** the next ADR is 040 (the highest is ADR-039). The next development ports are 7109 and 5109 (Fulfillment holds 7108). `LoggerMessage` event IDs 10000 to 10199 are reserved for Notification.
 - **Notification's store is SQL Server** ([PROJECT_DECISIONS.md section 6](PROJECT_DECISIONS.md#6-data-ownership-and-database-mapping), [ADR-011](../decisions/ADR-011-per-service-data-store-assignment.md)).
 
@@ -216,7 +216,7 @@ A changed or disabled account is therefore honoured at the next attempt, and a l
 | Removed | Kept or replaced |
 |---|---|
 | The project `EnterpriseCommerce.Identity.DevMailSink`, its Debug-only reference, the `#if DEBUG` registration, the `Identity:DevelopmentMailSink` guard and its `DevelopmentAdapterTests` entries | The Compose `mailsink` profile (Mailpit), now serving Notification |
-| The CI publish step that checks for `*DevMailSink*` | A check that no committed configuration enables Notification's sink |
+| The CI publish step that checks for `*DevMailSink*` | Replaced by an architecture test (no committed settings file selects `DevelopmentSink` or brings back `Identity:DevelopmentMailSink`) and a CI publish check (no `*MailSink*` assembly and no `DevelopmentSink` or `DevelopmentMailSink` in the published settings of Notification and Identity) |
 | | ADR-018's status line, CLAUDE.md and the deploy README are updated |
 
 **Why Identity and Notification can never both deliver one accepted request:** after a `2xx` or `409` Identity records `Sent` and never resends (reconciliation never resends and never mints a token); Identity registers exactly one dispatcher, and after the retirement only the Notification one exists; a second delivery of the same `deliveryId` is deduplicated by `security:{clientId}:{deliveryId}`.

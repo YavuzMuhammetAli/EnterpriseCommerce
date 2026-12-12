@@ -31,7 +31,7 @@ public sealed class ServiceOwnershipTests
 
     public static TheoryData<string> NonIdentityServiceProjects() =>
         [.. Repository.SourceProjects
-            .Where(project => project.Kind is ProjectKind.ServiceLayer or ProjectKind.DevelopmentAdapter && project.Service != "Identity")
+            .Where(project => project.Kind is ProjectKind.ServiceLayer && project.Service != "Identity")
             .Select(project => project.Name)];
 
     [Theory]

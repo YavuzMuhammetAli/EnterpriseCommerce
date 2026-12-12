@@ -65,9 +65,7 @@ jobs:
           global-json-file: global.json
 
       - name: Restore
-        # Restore for the configuration that is built. A configuration-less restore evaluates as Debug, so the restore
-        # graph contains Identity.Api's Debug-only DevMailSink reference, and the following --no-restore Release build
-        # then copies the mail sink into test outputs (DevelopmentAdapterTests).
+        # Restore for the configuration that is built, so that the --no-restore Release build below finds its assets.
         run: dotnet restore EnterpriseCommerce.sln -p:Configuration=Release
 
       - name: Start the BFF session Redis (noeviction, append-only; ADR-016 section 3)
@@ -115,11 +113,19 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build EnterpriseCommerce.sln --configuration Release --no-restore
 
-      - name: Verify the Release publish output has no development adapter (ADR-018 section 4)
+      - name: Verify the Release publish output ships no development mail sink (ADR-018 section 4, ADR-041 section 7, ADR-042 section 7)
+        # Identity's own sink project was retired in Phase 10, so no assembly check remains. What can still ship is
+        # configuration: Notification's DevelopmentSink provider is a settings choice, and no published settings file of
+        # Notification or Identity may select it or carry Identity's retired sink section.
         run: |
+          dotnet publish src/Services/Notification/EnterpriseCommerce.Notification.Api/EnterpriseCommerce.Notification.Api.csproj             --configuration Release --no-build --output publish/notification
           dotnet publish src/Services/Identity/EnterpriseCommerce.Identity.Api/EnterpriseCommerce.Identity.Api.csproj             --configuration Release --no-build --output publish/identity
-          if find publish/identity -iname '*DevMailSink*' | grep -q .; then
-            echo "::error::The development mail sink is present in the Release publish output."
+          if find publish -iname '*MailSink*' | grep -q .; then
+            echo "::error::A development mail sink assembly is present in a Release publish output."
+            exit 1
+          fi
+          if grep -rliE 'DevelopmentSink|DevelopmentMailSink' --include='appsettings*.json' publish/notification publish/identity; then
+            echo "::error::A published settings file selects or configures a development mail sink."
             exit 1
           fi
           # Key material is never part of a build: signing, encryption and Data Protection keys are mounted secrets.

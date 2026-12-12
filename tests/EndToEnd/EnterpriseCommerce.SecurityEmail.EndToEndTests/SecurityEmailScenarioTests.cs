@@ -206,21 +206,6 @@ public sealed class SecurityEmailScenarioTests(SecurityEmailFixture fixture) : I
 
         Assert.Equal("NotificationSecurityEmailDispatcher", Assert.Single(dispatchers).GetType().Name);
     }
-
-    [Fact]
-    public void TheDevelopmentMailSink_IsRefusedOutsideDevelopment_AndTheHostDoesNotStart()
-    {
-        fixture.RequireAvailable();
-        using var factory = fixture.StartIdentity(builder =>
-        {
-            builder.UseEnvironment("Production");
-            builder.UseSetting("Identity:DevelopmentMailSink:Enabled", "true");
-        });
-
-        var failure = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
-
-        Assert.Contains("Identity:DevelopmentMailSink must not be configured outside Development", failure.ToString(), StringComparison.Ordinal);
-    }
 }
 
 /// <summary>A Notification that rejects Identity's links (a permanent <c>400</c>): Identity marks the delivery failed and never retries.</summary>

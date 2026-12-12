@@ -20,7 +20,7 @@ Inputs: [PROJECT_DECISIONS.md](PROJECT_DECISIONS.md) (especially sections 5, 7 a
 |---|---|---|
 | S1 | Persistence, migrations, authoritative transaction with whole-transaction deadlock retry, post-commit cleanup | Done |
 | S2 | Identity-hosted login, authorization code + PKCE, token issuance, redemption ledger, presenter-checked reuse policy | Done |
-| S3 | Registration, email confirmation, resend limits, security email delivery records, bounded queue, worker, status-only reconciliation, Notification adapter, isolated development mail sink | Done |
+| S3 | Registration, email confirmation, resend limits, security email delivery records, bounded queue, worker, status-only reconciliation, Notification adapter, isolated development mail sink (retired in Phase 10) | Done |
 | S5 | Gateway routing and trusted forwarded headers | Done |
 | S6 | First part: log redaction guard, health checks, CI secret scan. Second part: account disablement and reactivation (internal API for Admin), retention cleanup of the redemption ledger and OpenIddict entries, signing and encryption key rollover with explicit key states, Data Protection key rings encrypted at rest, readiness checks, bounded-tag metrics. Operations: [IDENTITY_OPERATIONS.md](../security/IDENTITY_OPERATIONS.md) | Done (production key provider and the open retention decision are deployment gates) |
 | S4 | Token revocation and end-session (POST-only browser logout), logout-all endpoint, password reset and change, deterministic reset-versus-refresh and logout-all-versus-refresh race tests | Done |
