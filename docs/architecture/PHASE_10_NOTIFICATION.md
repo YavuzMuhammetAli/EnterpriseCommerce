@@ -299,8 +299,85 @@ Differences between the Phase 10 prompt and the approved plan, decided by the ow
 
 ## 13. Test evidence
 
-*(filled in M9 and M10)*
+**Measured 2026-12-12, in the Linux container `mcr.microsoft.com/dotnet/sdk:10.0.301` on the Compose network, against the Compose SQL Server 2022 (`2022-CU27-GDR2`) and Kafka 4.4.0 (one broker, KRaft), with `EC_REQUIRE_INFRA_TESTS=true`, `EC_TEST_SQLSERVER`, `EC_TEST_KAFKA` and, for the broker-restart test, `EC_TEST_KAFKA_RESTART_CONTAINER=enterprisecommerce-kafka-1` (the container had the Docker socket and Docker's static CLI).** `dotnet build EnterpriseCommerce.sln -c Release` ended with 0 warnings and 0 errors. **Not CI-verified:** these are local results, and the whole-solution run is the final audit's (M10).
+
+| Project | Passed | Failed | Skipped | What it holds |
+|---|---|---|---|---|
+| `Notification.UnitTests` | 890 | 0 | 0 | The domain (lifecycle, transitions, policies, template data), the application use cases (intake, staging, delivery processor, queries, preferences), the renderer, the options and health, the event handlers' validation against the committed schemas, the three service clients |
+| `Notification.IntegrationTests` | 245 | 0 | 9 | The real host on a real database: persistence, constraints and migrations; the claim and the leased worker; the SMTP adapter and the worker against the scripted fake server; encrypted content; the security-email endpoint; the history and preference endpoints; the three consumers and the inbox on the real broker; **the broker-restart outage test (M9)** |
+| `Checkout.EndToEndTests` | 31 | 0 | 1 | The existing Order, Payment and Fulfillment scenarios (18) and **13 Notification scenarios (M9)**; the skipped one is the opt-in checkout measurement |
+| `ArchitectureTests` | 620 | 0 | 0 | The layer, ownership and messaging rules, including that MailKit and the SMTP adapter stay in Notification's Infrastructure |
+
+The nine skipped tests of `Notification.IntegrationTests` are the seven opt-in measurements (section 14) and the two Mailpit tests, which need the `mailsink` profile (`EC_TEST_MAILPIT`); they were **not run**. No real SMTP provider was ever contacted: every send went to the scripted fake server (`FakeSmtpServer`), so provider behavior is a production gate (section 11).
+
+**The counterpart tests in the other services** (the three internal endpoints of ADR-043 and the Identity migration), run now by class: Order's notification context 21 passed; Tenant & Merchant's notification recipients 21 passed (integration) and 4 passed (the handler); Identity's notification address 2 passed (API), 6 passed (the decision) and 2 passed (the dispatcher payload); Identity's security-email delivery 11 passed (integration) and 18 passed (the application). None failed or was skipped. The Gateway's integration tests (164 passed) hold the Notification route. The rest of those projects ran in their own milestones and are re-run whole by M10.
+
+### What each milestone verified
+
+| Milestone | Verified by |
+|---|---|
+| M1 foundation | `HostTests`, `SecurityConfigurationTests`, the architecture rules |
+| M2 domain and application | `NotificationLifecycleTests`, `NotificationTransitionTests`, `PolicyTests`, `AcceptSecurityEmailTests`, `NotificationStagerTests`, `DeliveryProcessorTests`, `QueriesAndPreferencesTests` |
+| M3 persistence and the worker | `MigrationTests`, `ConstraintTests`, the store tests, `DeliveryClaimStoreTests`, `DeliveryWorkerTests`, `InterventionExpiryTests`, `OperatorRequeueTests`, `SecurityContentProtectionTests` |
+| M4 email adapter and templates | `SmtpEmailSenderTests` and `DeliveryWorkerSmtpTests` (scripted fake server), `TemplateRendererTests`, `EmailConfigurationTests` |
+| M5 recipients and consumers | the three service-client test classes, the counterpart tests above, `EventHandlerValidationTests`, `NotificationKafkaTests` |
+| M6 security email | `SecurityEmailEndpointTests`, `SecurityEmailIntakeTests`, Identity's delivery tests |
+| M7 history and preferences | `NotificationHistoryApiTests`, `PreferenceApiTests`, `PublicApiRateLimitAndLogTests` |
+| M8 Gateway and runbook | the Gateway route tests, `RunbookDocumentTests` |
+| M9 end to end | `NotificationScenarioTests` (below), `NotificationKafkaOutageTests` |
+
+### The end-to-end scenarios (M9)
+
+`tests/EndToEnd/EnterpriseCommerce.Checkout.EndToEndTests/NotificationScenarioTests.cs` runs the **real** Order, Payment, Fulfillment and Notification hosts in one process, each on its own SQL Server database, exchanging events through the real broker. Notification consumes the real `order.events`, `payment.events` and `fulfillment.events`, calls the **real Order host** for the customer (in process, with a real `svc-notification` service token and Order's real policy), and sends through its real SMTP adapter. **Stubbed and faked, and labelled so in the code:** Identity's notification address and Tenant & Merchant's notification recipients are stubs at the HTTP level (`NotificationStubs`), and SMTP is the scripted `FakeSmtpServer`. Every assertion reads the persisted rows and the messages the fake received.
+
+| Scenario | What it shows |
+|---|---|
+| N01 | A confirmed checkout sends exactly one customer `order-confirmed` email and one merchant email per Owner and Admin, none to Staff; each body names the order number and the total; the rows are the customer row, the fan-out parent and one child per recipient |
+| N02 | A declined payment sends one `payment-declined` email and no confirmation, and no merchant email |
+| N03 | An expired order (the payment window elapsed while the result was pending) sends one `order-expired` email |
+| N04 | Dispatch sends `shipment-dispatched` and delivery sends `order-delivered`, with a tracking reference in the body and without one |
+| N05 | A broker redelivery of the order's events, and then a replay of the whole topics from the beginning after the stopped consumers' offsets were reset, send nothing twice and stage no second row |
+| N06 | A merchant who opted out of `MerchantOrderActivity` (through Notification's public API with a real merchant token) gets no merchant email, and the customer still gets one |
+| N07 | An unverified customer address is `Suppressed` (`recipient-ineligible`) and no customer email is sent; the merchant's emails still go out |
+| N08 | An SMTP outage (a scripted `421`) defers all three deliveries; after the recovery each is sent once |
+| N09 | A refused connection (the provider's port closed), then a restarted host with the right settings: the durable rows are retried and delivered once |
+| N10 | An ambiguous outcome after `DATA` twice ends in `RequiresIntervention` (`ambiguous-twice`) with exactly two sends reaching the provider and none after |
+| N11 | A stopped Notification host loses no event and sends nothing twice when it starts; a restart while deliveries wait for a retry delivers each once |
+| N12 | Two tenants' orders: each customer and merchant receives only their own order's email, and every row carries its own tenant |
+| N13 | An inactive tenant sends no merchant email (`tenant-inactive`) while the customer's email is sent |
+
+**What they do not prove.** The stubs prove nothing about the real Identity and Tenant & Merchant (their own endpoints are tested in their projects, above, and the real Identity-to-Notification path in `SecurityEmail.EndToEndTests` of M6, 7 passed now). The fake SMTP server proves the adapter's conversation and classification, not a provider's behavior. The 30-second retry backoff is real in these scenarios: a scenario that waits for a retry brings `NextAttemptAt` forward in SQL instead of waiting, which tests the retry and the recovery, not the backoff timing (that is unit-tested). **A connection refused is simulated by a closed port** and an ambiguous timeout by the fake dropping the connection after `DATA`, not by a provider timeout.
+
+### The broker outage (M9)
+
+`NotificationKafkaOutageTests` stops the broker container with the three consumers running and a second batch queued in the producer, checks that the host stays alive and ready (the broker is never part of readiness), starts the broker, and checks that the consumers recover on their own: every event of both batches has exactly one processed-event record, every order confirmation exactly its two rows, no idempotency key is repeated, and `/health/consumer` is healthy again. It runs alone, after the parallel tests, because it stops the shared broker.
 
 ## 14. Measurements
 
-*(filled in M9)*
+Opt-in (`EC_TEST_MEASURE=true`), never in CI: `tests/Notification/EnterpriseCommerce.Notification.IntegrationTests/Measurements/NotificationMeasurements.cs`, rows appended to `EC_TEST_MEASURE_OUTPUT`. **Local, single-machine numbers, one run each, nothing excluded.** The machine: the developer's Windows laptop, an Intel Core i5-10300H (4 cores, 8 threads), the Docker Desktop VM (WSL2) with 8 CPUs and **3.8 GiB** of memory in this run (the earlier phases recorded 7.7 GiB), no CPU limit on the test container; SQL Server 2022 CU27 and Kafka 4.4.0 (one broker, KRaft) in Compose on the same VM; the .NET 10.0.301 SDK container on the Compose network; the in-memory test server with real RS256 tokens. **The SMTP server is the scripted loopback fake, and Order, Tenant & Merchant and Identity are instant fakes**, so the figures are Notification's own cost (HTTP pipeline, token validation, encryption, the inbox, SQL transactions and locks, rendering, the SMTP conversation with a server at zero distance), not a provider's: a real provider adds its own latency, rate limits and failures, and none of this predicts production throughput. Each scenario starts from a cleaned throwaway database; the host's delivery worker polls every 100 ms where it runs, which bounds the end-to-end figures from below.
+
+| Scenario | Concurrency | Operations | Elapsed | Throughput | p50 ms | p95 ms | p99 ms | Outcome classes |
+|---|---|---|---|---|---|---|---|---|
+| security email accepted, POST to 202 (token validation, validation, encryption, one transaction), sequential | 1 | 200 | 2.31 s | 86.4/s | 11.0 | 17.0 | 22.3 | 202: 200 |
+| security email accepted, POST to 202, 16 concurrent callers | 16 | 400 | 3.28 s | 121.9/s | 133.5 | 163.6 | 176.0 | 202: 400 |
+| claim of due notifications in batches of 20 (latency per claim call), 1 claimer, 2000 due rows | 1 | 2000 | 0.72 s | 2772.3/s | 6.2 | 9.0 | 20.7 | - |
+| the same, 4 concurrent claimers | 4 | 2000 | 0.28 s | 7104.9/s | 9.8 | 17.6 | 27.3 | - |
+| the same, 8 concurrent claimers | 8 | 2000 | 0.25 s | 8128.1/s | 15.6 | 33.3 | 62.1 | - |
+| SMTP send to the scripted fake server (connect, EHLO, MAIL, RCPT, DATA, QUIT), adapter-reported duration, sequential | 1 | 200 | 0.25 s | 813.1/s | 1.0 | 1.4 | 2.1 | Accepted: 200 |
+| the same, 8 concurrent senders | 8 | 200 | 0.07 s | 2972.4/s | 1.9 | 5.9 | 7.3 | Accepted: 200 |
+| `OrderConfirmed` published to the customer's email accepted by the provider (consume, stage, claim, resolve, render, send), sequential | 1 | 40 | 10.90 s | 3.7/s | 138.4 | 165.2 | 172.0 | - |
+| the same, until the merchant's two emails (fan-out parent and its two children) are also accepted | 1 | 40 | 10.89 s | 3.7/s | 269.7 | 304.0 | 308.5 | - |
+| inbox consumer stages a backlog of `OrderConfirmed` (two rows each), 3 partitions (includes host start and group join) | 1 | 500 | 8.71 s | 57.4/s | - | - | - | - |
+| `OrderConfirmed` applied through the inbox, first delivery (record and two notification rows) | 1 | 100 | 0.83 s | 119.9/s | 7.6 | 11.2 | 14.1 | - |
+| the same `OrderConfirmed` delivered again (the processed-event record answers, nothing staged) | 1 | 100 | 0.32 s | 309.0/s | 2.9 | 4.4 | 5.9 | - |
+| backlog recovery: 1000 deferred notifications sent after the provider recovered (batch 20, parallelism 4; one message each, asserted) | 4 | 1000 | 6.89 s | 145.1/s | - | - | - | - |
+
+**Reading them:**
+
+- Every accepted request answered `202` and every send was accepted: nothing is filtered, so a failure would show in the outcome classes. The claim scenario asserts that no row was claimed twice.
+- The acceptance latency is dominated by the token validation and one encrypted insert; under 16 concurrent callers the p50 of 133.5 ms is queueing on this machine (the test server, the SQL Server and the callers share the same 8 CPUs), not a per-request cost.
+- The claim scales from 2,772 to 8,128 rows per second with eight claimers (`READPAST` keeps them apart), far above the delivery rate that SMTP allows, so the claim is not the bottleneck. The p99 grows with the claimers because they contend for the same index pages.
+- The end-to-end latency of 138 ms at p50 is the delivery worker's 100 ms poll plus the consumer, the staging transaction, the three resolutions (instant fakes here) and one send; the customer's email is accepted about 130 ms before the merchant's, because the merchant's path needs the fan-out claim first.
+- A duplicate event costs one lookup, about a third of the first delivery at p50 (2.9 ms against 7.6 ms).
+- **Backlog recovery:** 1,000 deferred notifications were sent in 6.89 s, 145 per second with a parallelism of 4 and a batch of 20, one message each. That rate is bounded by the worker's parallelism, its batch and the claim cycle against a fake that answers at once; a real provider's per-message latency and rate limits would lower it, which is why the parallelism and the batch are settings (section 2 of `NOTIFICATION_OPERATIONS.md`).
+- **Bottlenecks:** the delivery worker's parallelism and poll interval bound the send rate before the claim does; the inbox consumer applies one fact per transaction per partition; every instance claims from the same table.

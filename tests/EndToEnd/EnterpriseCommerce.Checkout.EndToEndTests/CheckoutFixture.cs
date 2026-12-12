@@ -31,7 +31,7 @@ namespace EnterpriseCommerce.Checkout.EndToEndTests;
 /// Order calls Payment's internal API in process with a real <c>svc-order</c> service token; Cart, Catalog and Inventory
 /// are Order's contract-pinned stubs. One token issuer serves both hosts.
 /// </summary>
-public sealed class CheckoutFixture : IAsyncLifetime
+public partial class CheckoutFixture : IAsyncLifetime
 {
     public static readonly TimeSpan Deadline = TimeSpan.FromSeconds(60);
 
@@ -43,6 +43,15 @@ public sealed class CheckoutFixture : IAsyncLifetime
     private WebApplicationFactory<PaymentProgram>? _payment;
     private WebApplicationFactory<FulfillmentProgram>? _fulfillment;
     private readonly ConcurrentDictionary<(Guid Tenant, string Subject), string> _members = new();
+
+    /// <summary>The fixture of the Order, Payment and Fulfillment suites: no Notification host.</summary>
+    public CheckoutFixture()
+        : this(withNotification: false)
+    {
+    }
+
+    /// <summary>A fixture that also hosts the real Notification service (<see cref="CheckoutNotificationFixture"/>).</summary>
+    protected CheckoutFixture(bool withNotification) => _withNotification = withNotification;
 
     public TestTokenIssuer Tokens { get; } = new();
 
@@ -111,8 +120,7 @@ public sealed class CheckoutFixture : IAsyncLifetime
         FulfillmentDatabase = new SqlConnectionStringBuilder(_server) { InitialCatalog = $"ec_e2e_fulfillment_{_suffix}" }.ConnectionString;
         using (var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = _kafka }).Build())
         {
-            string[] topics = [OrderEventsTopic, PaymentEventsTopic, FulfillmentEventsTopic, $"{OrderEventsTopic}.payment-dlt", $"{PaymentEventsTopic}.order-dlt", $"{OrderEventsTopic}.fulfillment-dlt"];
-            await admin.CreateTopicsAsync(topics.Select(name => new TopicSpecification { Name = name, NumPartitions = 3, ReplicationFactor = 1 }));
+            await admin.CreateTopicsAsync(AllTopics.Select(name => new TopicSpecification { Name = name, NumPartitions = 3, ReplicationFactor = 1 }));
         }
 
         _payment = StartPayment();
@@ -139,6 +147,11 @@ public sealed class CheckoutFixture : IAsyncLifetime
             builder.UseSetting("Order:Outbox:PollInterval", "00:00:00.100");
             builder.UseSetting("Order:Consumer:Enabled", "false");
             builder.UseSetting("Order:FulfillmentSnapshots:AllowedClientIds:0", "svc-fulfillment");
+            if (_withNotification)
+            {
+                builder.UseSetting("Order:NotificationContexts:AllowedClientIds:0", "svc-notification");
+            }
+
             builder.UseSetting("Order:PaymentConsumer:Topic", PaymentEventsTopic);
             builder.UseSetting("Order:PaymentConsumer:GroupId", $"test.e2e.order-payments.{_suffix}");
             builder.UseSetting("Order:PaymentConsumer:DeadLetterTopic", $"{OrderEventsTopic}.payment-dlt");
@@ -154,6 +167,7 @@ public sealed class CheckoutFixture : IAsyncLifetime
         _ = _order.Services;
         _fulfillment = StartFulfillment();
         _ = _fulfillment.Services;
+        await StartNotificationSupportAsync();
     }
 
     /// <summary>A Fulfillment host on the fixture's database and topics: the first one, or a restarted one.</summary>
@@ -241,9 +255,9 @@ public sealed class CheckoutFixture : IAsyncLifetime
     }
 
     /// <summary>A real checkout and payment through Order and Payment, to <c>Confirmed</c>.</summary>
-    public async Task<(Guid Merchant, string Customer, Guid OrderId)> ConfirmedOrderAsync()
+    public async Task<(Guid Merchant, string Customer, Guid OrderId)> ConfirmedOrderAsync(string? customerSubject = null, Guid? tenant = null)
     {
-        var (merchant, customer, cartVersion, _) = OpenShop();
+        var (merchant, customer, cartVersion, _) = OpenShop(customerSubject, tenant);
         var orderId = await CheckoutAsync(customer, cartVersion);
         using (var pay = await PayAsync(customer, orderId, "sim-approve"))
         {
@@ -292,13 +306,13 @@ public sealed class CheckoutFixture : IAsyncLifetime
     }
 
     /// <summary>A merchant with one published, stocked product, and a new customer's cart of 2 of it at 19.99 EUR.</summary>
-    public (Guid Merchant, string Customer, int CartVersion, Guid VariantId) OpenShop()
+    public (Guid Merchant, string Customer, int CartVersion, Guid VariantId) OpenShop(string? customerSubject = null, Guid? tenant = null)
     {
-        var merchant = Guid.CreateVersion7();
+        var merchant = tenant ?? Guid.CreateVersion7();
         var variant = Guid.CreateVersion7();
         var product = Stubs.Catalog.Publish(merchant, (variant, 19.99m));
         Stubs.Inventory.Stock(merchant, variant, 100);
-        var customer = $"customer-{Guid.NewGuid():N}";
+        var customer = customerSubject ?? $"customer-{Guid.NewGuid():N}";
         var (_, version) = Stubs.Cart.Put(customer, merchant, "EUR", [new StubCartLine(product, variant, 2, 19.99m)]);
         return (merchant, customer, version, variant);
     }
@@ -455,6 +469,8 @@ public sealed class CheckoutFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
+        await StopNotificationSupportAsync();
+
         if (_fulfillment is not null)
         {
             await _fulfillment.DisposeAsync();
@@ -473,7 +489,7 @@ public sealed class CheckoutFixture : IAsyncLifetime
         if (IsAvailable)
         {
             SqlConnection.ClearAllPools();
-            foreach (var database in new[] { OrderDatabase, PaymentDatabase, FulfillmentDatabase })
+            foreach (var database in new[] { OrderDatabase, PaymentDatabase, FulfillmentDatabase, NotificationDatabase }.Where(name => name.Length > 0))
             {
                 var name = new SqlConnectionStringBuilder(database).InitialCatalog;
                 await using var connection = new SqlConnection(new SqlConnectionStringBuilder(_server) { InitialCatalog = "master" }.ConnectionString);
@@ -488,7 +504,7 @@ public sealed class CheckoutFixture : IAsyncLifetime
             using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = _kafka }).Build();
             try
             {
-                await admin.DeleteTopicsAsync([OrderEventsTopic, PaymentEventsTopic, FulfillmentEventsTopic, $"{OrderEventsTopic}.payment-dlt", $"{PaymentEventsTopic}.order-dlt", $"{OrderEventsTopic}.fulfillment-dlt"]);
+                await admin.DeleteTopicsAsync(AllTopics);
             }
             catch (DeleteTopicsException)
             {

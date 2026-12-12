@@ -12,6 +12,7 @@ namespace EnterpriseCommerce.Notification.IntegrationTests.Infrastructure;
 public static class KafkaTestEnvironment
 {
     public const string ServerVariable = "EC_TEST_KAFKA";
+    public const string RestartContainerVariable = "EC_TEST_KAFKA_RESTART_CONTAINER";
 
     public static string? BootstrapServers => Environment.GetEnvironmentVariable(ServerVariable) is { Length: > 0 } value ? value : null;
 
@@ -22,6 +23,27 @@ public static class KafkaTestEnvironment
         {
             Infra.SkipOrFail($"Kafka integration test: set {ServerVariable} to the bootstrap servers of a Kafka broker (docker compose --profile kafka).");
         }
+    }
+
+    /// <summary>Runs <c>docker</c> against the broker's container (the outage test) and asserts success.</summary>
+    public static async Task DockerAsync(string command, string container)
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("docker", [command, container]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.True(process.ExitCode == 0, $"docker {command} {container} failed: {await process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken)}");
+    }
+
+    /// <summary>The broker's container name for the outage test; skips the test without one, or fails it when infrastructure tests are required.</summary>
+    public static string RequireRestartableBroker()
+    {
+        RequireAvailable();
+        if (Environment.GetEnvironmentVariable(RestartContainerVariable) is { Length: > 0 } container)
+        {
+            return container;
+        }
+
+        Infra.SkipOrFail($"Kafka outage test: set {RestartContainerVariable} to the broker's container name (enterprisecommerce-kafka-1 with Compose).");
+        return string.Empty;
     }
 
     public static async Task<KafkaTestTopic> CreateTopicAsync(string purpose, int partitions = 3)
