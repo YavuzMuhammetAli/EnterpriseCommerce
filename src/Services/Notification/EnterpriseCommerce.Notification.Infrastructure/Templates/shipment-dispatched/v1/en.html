@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your order {{orderNumber}} has shipped</title>
+</head>
+<body style="font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.5;">
+<h1 style="font-size: 20px;">Your order has shipped</h1>
+<p>The merchant has handed order {{orderNumber}} to the carrier.</p>
+<p>Carrier: {{carrierName}}</p>
+{{#trackingReference}}<p>Tracking reference: {{trackingReference}}</p>{{/trackingReference}}
+<p>This message does not confirm that the order has been delivered.</p>
+<p style="font-size: 13px;">This is an automated message. Please do not reply to it.</p>
+</body>
+</html>

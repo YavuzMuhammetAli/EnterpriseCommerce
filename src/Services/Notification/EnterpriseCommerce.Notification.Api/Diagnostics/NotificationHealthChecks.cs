@@ -1,4 +1,5 @@
 using EnterpriseCommerce.Notification.Infrastructure;
+using EnterpriseCommerce.Notification.Infrastructure.Email;
 using EnterpriseCommerce.Notification.Infrastructure.Processing;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -12,8 +13,9 @@ namespace EnterpriseCommerce.Notification.Api.Diagnostics;
 /// <remarks>
 /// <list type="bullet">
 /// <item><c>/health</c> and <c>/health/live</c>: process liveness only; no dependency outage fails them.</item>
-/// <item><c>/health/ready</c>: the database is reachable and its schema has every migration applied. Kafka, the email
-/// provider and the services Notification calls are never part of it.</item>
+/// <item><c>/health/ready</c>: the database is reachable and its schema has every migration applied, and the email
+/// configuration is valid (ADR-041 section 6: validity, never reachability; Development with no provider is valid). Kafka, the
+/// email provider's server and the services Notification calls are never part of it.</item>
 /// </list>
 /// <c>/health/delivery</c> reports the delivery worker (disabled, failing, silent, a stale backlog, or a notification that needs
 /// an operator) as <c>Degraded</c>; it is never part of readiness. The consumer checks arrive with the consumers (M5).
@@ -25,6 +27,8 @@ internal static class NotificationHealthChecks
         services.AddHealthChecks()
             .AddCheck<NotificationDatabaseHealthCheck>(
                 "notification-database", failureStatus: HealthStatus.Unhealthy, tags: [NotificationInfrastructureHealth.ReadyTag], timeout: NotificationInfrastructureHealth.CheckTimeout)
+            .AddCheck<EmailConfigurationHealthCheck>(
+                "notification-email-configuration", failureStatus: HealthStatus.Unhealthy, tags: [NotificationInfrastructureHealth.ReadyTag])
             .AddCheck<DeliveryHealthCheck>("notification-delivery", failureStatus: HealthStatus.Degraded, tags: [DeliveryHealthCheck.Tag]);
         return services;
     }

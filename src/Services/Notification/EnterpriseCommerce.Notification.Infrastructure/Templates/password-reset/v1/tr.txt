@@ -1,0 +1,14 @@
+Parolanızı sıfırlayın
+
+Hesabınızın parolasını sıfırlamak için bir istek aldık. Yeni bir parola belirlemek için aşağıdaki bağlantıyı kullanın.
+
+Yeni parola belirleyin:
+{{link}}
+
+Bağlantı çalışmazsa bu adresi tarayıcınıza kopyalayın:
+{{link}}
+
+Bu bağlantı kısa bir süre için geçerlidir. Bu isteği siz yapmadıysanız bu iletiyi yok sayabilirsiniz; parolanız değişmez.
+
+--
+Bu otomatik bir iletidir. Lütfen yanıtlamayın.

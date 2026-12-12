@@ -1,0 +1,12 @@
+Siparişiniz kargoya verildi
+
+Satıcı, {{orderNumber}} numaralı siparişi taşıyıcıya teslim etti.
+
+Taşıyıcı: {{carrierName}}
+
+{{#trackingReference}}Takip numarası: {{trackingReference}}
+
+{{/trackingReference}}Bu ileti siparişin teslim edildiğini doğrulamaz.
+
+--
+Bu otomatik bir iletidir. Lütfen yanıtlamayın.

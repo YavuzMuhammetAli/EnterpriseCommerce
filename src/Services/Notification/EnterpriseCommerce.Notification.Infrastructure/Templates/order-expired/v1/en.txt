@@ -1,0 +1,8 @@
+Order expired
+
+Order {{orderNumber}} was not completed in time and has expired. Any payment taken for it will be refunded.
+
+You can place a new order at any time.
+
+--
+This is an automated message. Please do not reply to it.

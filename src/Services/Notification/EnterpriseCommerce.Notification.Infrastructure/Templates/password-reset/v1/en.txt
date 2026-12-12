@@ -1,0 +1,14 @@
+Reset your password
+
+We received a request to reset the password of your account. Use the link below to choose a new password.
+
+Choose a new password:
+{{link}}
+
+If the link does not work, copy this address into your browser:
+{{link}}
+
+This link is valid for a short time. If you did not request this, you can ignore this message and your password stays unchanged.
+
+--
+This is an automated message. Please do not reply to it.

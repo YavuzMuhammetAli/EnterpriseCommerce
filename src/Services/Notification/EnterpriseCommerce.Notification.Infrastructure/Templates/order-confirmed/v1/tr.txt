@@ -1,0 +1,10 @@
+Sipariş onaylandı
+
+Siparişiniz için teşekkür ederiz. Ödemeniz alındı ve {{orderNumber}} numaralı siparişiniz onaylandı.
+
+Sipariş toplamı: {{total}} {{currency}}
+
+Siparişiniz kargoya verildiğinde size haber vereceğiz.
+
+--
+Bu otomatik bir iletidir. Lütfen yanıtlamayın.

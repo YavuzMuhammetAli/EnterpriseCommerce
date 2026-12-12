@@ -1,0 +1,8 @@
+Shipment cancelled
+
+The merchant cancelled the shipment of order {{orderNumber}}.
+
+If you have questions about this order, please contact the merchant.
+
+--
+This is an automated message. Please do not reply to it.

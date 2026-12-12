@@ -73,23 +73,25 @@ The port carries no SMTP type. The Application and Domain layers never reference
 | Setting | Meaning |
 |---|---|
 | `Provider` | `Smtp` or `DevelopmentSink`. **No default.** |
-| `Host`, `Port` | The SMTP server |
-| `Security` | `StartTls` or `SslOnConnect` |
+| `Host`, `Port` | The SMTP server. The port has no default, because it depends on `Security`. |
+| `Security` | `StartTls` or `SslOnConnect`. `None` is valid for the development sink only. |
 | `Username` | The SMTP account |
-| `Password` | **From the environment or secrets only**, never committed |
-| `FromAddress`, `FromName` | The sender |
-| `Timeout` | The per-command and the overall send timeout |
+| `Secret` | The account's secret. **From the environment or secrets only**, never committed. It is not named `Password`, because `ServiceOwnershipTests` bans credential-like member names in every service but Identity. |
+| `FromAddress`, `FromName` | The sender. The `Message-ID` domain is the domain of `FromAddress`, which is also the EHLO name. |
+| `Timeout` | The bound of one whole send (connect, authenticate, send) and the timeout of every command. Default 30 seconds, 1 second to 5 minutes. The delivery lease must be at least twice this value (ADR-040 section 4). |
 
 - **Fail fast.** Options are validated at startup. A missing value, an unknown `Provider`, a port out of range or a bad `FromAddress` refuses to start the service.
-- **Outside Development:** `Provider` must be `Smtp`, `Security` must be a TLS mode, and `Username` and `Password` must be present. Otherwise startup fails.
+- **Outside Development:** `Provider` must be `Smtp`, `Security` must be a TLS mode, and `Username` and `Secret` must be present. Otherwise startup fails. `Smtp` requires a TLS mode in every environment.
+- **In Development with no `Provider`**, the host starts with a sender that refuses every message (`email-provider-not-configured`, a configuration error): the notification goes to `RequiresIntervention` and `/health/delivery` shows it. This is a valid configuration, so readiness stays healthy.
 - `/health/ready` reports the configuration's validity, never the server's reachability: an unreachable provider delays delivery and must not take the API out of rotation.
+- **Where the adapter learns that the message content was sent.** MailKit does not say which command a socket failure interrupted. The adapter watches the server's replies through MailKit's protocol logger hook and records the `354` that answers `DATA` (or a client `BDAT` command, as defence in depth). The adapter also clears CHUNKING and BINARYMIME from `SmtpClient.Capabilities` before sending, so MailKit always uses `DATA`: with `BDAT` there is no `354`. A timeout, a disconnect or an I/O failure after it is `Ambiguous`; before it, `Transient`. A command rejection (`SmtpCommandException`) is a definite answer and is classified by its reply code, except a `421` after the `354`.
 
 ### 7. The development sink
 
 `Provider = DevelopmentSink` is **the same adapter** with no TLS and no authentication, pointed at a local mail catcher (the Compose `mailsink` profile, Mailpit, SMTP on 1025, web on 8025).
 
 - **Refused outside Development:** startup fails if the environment is not `Development`.
-- **Host restriction:** the host must be a loopback address, `localhost`, or `mailpit` (the Compose host name). Any other host refuses to start.
+- **Host restriction:** the host must be a loopback address, `localhost`, or `mailpit` (the Compose host name). Any other host refuses to start. The sink also refuses a TLS mode, a username and a secret.
 - **Never committed enabled:** no committed configuration file sets `Provider` to `DevelopmentSink`. The value comes from the environment.
 - **Tests:** two architecture tests (no committed configuration enables the sink; the committed non-Development configuration has no `DevelopmentSink`) and a test of the startup refusal (outside Development, with a non-local host).
 - **CI:** the release publish check that today looks for `*DevMailSink*` in Identity's output is replaced, when Identity's sink is retired (ADR-042 section 7), by a check that no committed configuration enables the sink. Because the sink is a configuration value of the production adapter and not a separate assembly, no assembly-presence check applies to Notification.

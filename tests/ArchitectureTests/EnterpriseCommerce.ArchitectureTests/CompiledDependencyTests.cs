@@ -19,6 +19,8 @@ public sealed class CompiledDependencyTests
         "Microsoft.AspNetCore",
         "Yarp.",
         "Serilog",
+        "MailKit",
+        "MimeKit",
     ];
 
     /// <summary>The implemented services. A new service is added here together with its project references.</summary>

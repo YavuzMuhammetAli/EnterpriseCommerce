@@ -1,0 +1,8 @@
+Gönderim iptal edildi
+
+Satıcı, {{orderNumber}} numaralı siparişin gönderimini iptal etti.
+
+Bu sipariş hakkında sorularınız varsa lütfen satıcıyla iletişime geçin.
+
+--
+Bu otomatik bir iletidir. Lütfen yanıtlamayın.

@@ -1,0 +1,12 @@
+New order received
+
+A new order was placed in your shop.
+
+Order number: {{orderNumber}}
+
+Order total: {{total}} {{currency}}
+
+Open the merchant portal to review and fulfil the order.
+
+--
+This is an automated message. Please do not reply to it.

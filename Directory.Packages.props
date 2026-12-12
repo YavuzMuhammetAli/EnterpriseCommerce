@@ -90,6 +90,17 @@
     <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
   </ItemGroup>
 
+  <!--
+    Email delivery (ADR-041 section 2): MailKit (MIT) is the SMTP client of Notification's one production adapter; it
+    brings MimeKit.Core (MIT) for the message. Chosen over System.Net.Mail.SmtpClient, which Microsoft marks as not
+    recommended for new development and which cannot report where in the SMTP conversation a failure happened (ADR-041
+    section 3). Version 5.1.0 is the latest stable release on nuget.org (checked 2026-12-12); NuGetAudit covers it and its
+    dependencies with the rest of the solution. Referenced only by Notification.Infrastructure (ArchitectureTests).
+  -->
+  <ItemGroup>
+    <PackageVersion Include="MailKit" Version="5.1.0" />
+  </ItemGroup>
+
   <!-- Testing -->
   <ItemGroup>
     <!--

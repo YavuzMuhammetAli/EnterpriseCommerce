@@ -8,9 +8,23 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using NotificationAggregate = EnterpriseCommerce.Notification.Domain.Notifications.Notification;
 
 namespace EnterpriseCommerce.Notification.IntegrationTests.Infrastructure;
+
+/// <summary>The host environment of a harness without a host: Development, so the development sink is allowed (the real host decides the same way).</summary>
+internal sealed class TestHostEnvironment : IHostEnvironment
+{
+    public string EnvironmentName { get; set; } = Environments.Development;
+
+    public string ApplicationName { get; set; } = "Notification.Tests";
+
+    public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+    public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+}
 
 /// <summary>A jitter source that answers one value: 0.5 is no jitter.</summary>
 internal sealed class FixedJitter(double value = 0.5) : IJitterSource
@@ -145,6 +159,7 @@ internal sealed class StoreHarness : IAsyncDisposable
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddDataProtection().UseEphemeralDataProtectionProvider();
+        services.AddSingleton<IHostEnvironment>(new TestHostEnvironment());
         services.AddSingleton(new SecurityEmailIntakeSettings { AllowedLinkOrigins = ["https://accounts.example.test"] });
         services.AddSingleton(new EventStagingSettings());
         configure?.Invoke(services);

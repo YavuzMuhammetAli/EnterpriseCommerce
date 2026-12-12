@@ -1,0 +1,8 @@
+Siparişin süresi doldu
+
+{{orderNumber}} numaralı sipariş zamanında tamamlanmadığı için süresi doldu. Bu sipariş için alınmış bir ödeme varsa iade edilecektir.
+
+Dilediğiniz zaman yeni bir sipariş verebilirsiniz.
+
+--
+Bu otomatik bir iletidir. Lütfen yanıtlamayın.

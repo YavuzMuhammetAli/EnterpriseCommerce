@@ -1,0 +1,12 @@
+Yeni sipariş alındı
+
+Mağazanıza yeni bir sipariş verildi.
+
+Sipariş numarası: {{orderNumber}}
+
+Sipariş toplamı: {{total}} {{currency}}
+
+Siparişi incelemek ve hazırlamak için satıcı portalını açın.
+
+--
+Bu otomatik bir iletidir. Lütfen yanıtlamayın.

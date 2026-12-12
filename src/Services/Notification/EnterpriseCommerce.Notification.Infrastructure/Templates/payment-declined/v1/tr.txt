@@ -1,0 +1,8 @@
+Ödeme reddedildi
+
+{{orderNumber}} numaralı siparişiniz için ödemeniz reddedildi, bu nedenle sipariş onaylanmadı.
+
+Lütfen siparişi başka bir ödeme yöntemiyle yeniden verin.
+
+--
+Bu otomatik bir iletidir. Lütfen yanıtlamayın.

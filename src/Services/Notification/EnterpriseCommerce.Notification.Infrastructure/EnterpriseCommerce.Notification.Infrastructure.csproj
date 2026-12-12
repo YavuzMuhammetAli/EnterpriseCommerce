@@ -12,6 +12,13 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <!-- The SMTP adapter and the message it builds (ADR-041). The only project that references it. -->
+    <PackageReference Include="MailKit" />
+  </ItemGroup>
+
+  <!-- The templates (ADR-040 section 9): Templates/{kind}/v{version}/{culture}.{subject|txt|html}, loaded by the renderer. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Templates\**\*.*" LogicalName="Templates/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Design-time only (dotnet ef migrations). Never flows to consumers or the published output. -->

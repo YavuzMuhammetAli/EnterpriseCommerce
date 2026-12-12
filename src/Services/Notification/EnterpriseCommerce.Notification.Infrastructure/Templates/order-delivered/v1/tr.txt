@@ -1,0 +1,8 @@
+Teslimat satıcı tarafından bildirildi
+
+Satıcı, {{orderNumber}} numaralı siparişin teslim edildiğini bildirdi.
+
+Siparişi almadıysanız lütfen satıcıyla iletişime geçin.
+
+--
+Bu otomatik bir iletidir. Lütfen yanıtlamayın.

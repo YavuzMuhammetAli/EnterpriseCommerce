@@ -1,0 +1,14 @@
+E-posta adresinizi doğrulayın
+
+Hesabınızı kurmayı tamamlamak için lütfen e-posta adresinizi doğrulayın.
+
+E-posta adresinizi doğrulayın:
+{{link}}
+
+Bağlantı çalışmazsa bu adresi tarayıcınıza kopyalayın:
+{{link}}
+
+Bu bağlantı sınırlı bir süre için geçerlidir. Hesabı siz oluşturmadıysanız bu iletiyi yok sayabilirsiniz.
+
+--
+Bu otomatik bir iletidir. Lütfen yanıtlamayın.

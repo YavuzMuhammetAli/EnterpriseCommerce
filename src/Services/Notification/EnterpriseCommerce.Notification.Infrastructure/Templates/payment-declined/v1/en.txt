@@ -1,0 +1,8 @@
+Payment declined
+
+Your payment for order {{orderNumber}} was declined, so the order was not confirmed.
+
+Please place the order again with another payment method.
+
+--
+This is an automated message. Please do not reply to it.

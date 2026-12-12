@@ -1,0 +1,8 @@
+Delivery reported by the merchant
+
+The merchant has reported that order {{orderNumber}} was delivered.
+
+If you have not received it, please contact the merchant.
+
+--
+This is an automated message. Please do not reply to it.

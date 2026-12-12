@@ -1,0 +1,12 @@
+Your order has shipped
+
+The merchant has handed order {{orderNumber}} to the carrier.
+
+Carrier: {{carrierName}}
+
+{{#trackingReference}}Tracking reference: {{trackingReference}}
+
+{{/trackingReference}}This message does not confirm that the order has been delivered.
+
+--
+This is an automated message. Please do not reply to it.

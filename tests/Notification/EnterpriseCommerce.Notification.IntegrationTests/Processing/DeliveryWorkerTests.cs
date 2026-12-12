@@ -179,7 +179,7 @@ public sealed class DeliveryWorkerTests : IAsyncLifetime
     {
         database.RequireAvailable();
 
-        // No fakes: the host's "not configured" fallbacks refuse.
+        // No fakes and no email provider: the real renderer renders, and the "not configured" fallbacks refuse.
         await using var harness = StoreHarness.Create(database);
         var securityId = await AcceptAsync(harness);
         var now = await Seed.DatabaseNowAsync(database);
@@ -189,7 +189,7 @@ public sealed class DeliveryWorkerTests : IAsyncLifetime
         await harness.Singleton<DeliveryRunner>().RunOnceAsync(TestContext.Current.CancellationToken);
 
         var security = await Rows.NotificationAsync(database, securityId);
-        Assert.Equal((NotificationStatus.RequiresIntervention, "template-error"), (security.Status, security.LastErrorCode));
+        Assert.Equal((NotificationStatus.RequiresIntervention, "email-provider-not-configured"), (security.Status, security.LastErrorCode));
         var deferred = await Rows.NotificationAsync(database, customer.Id);
         Assert.Equal((NotificationStatus.RetryScheduled, "order-unavailable"), (deferred.Status, deferred.LastErrorCode));
         Assert.Equal(0, await database.ScalarAsync<int>("SELECT COUNT(*) FROM Notifications WHERE Status = 'Sent' AND Id IN (@a, @b)", ("@a", securityId), ("@b", customer.Id)));
