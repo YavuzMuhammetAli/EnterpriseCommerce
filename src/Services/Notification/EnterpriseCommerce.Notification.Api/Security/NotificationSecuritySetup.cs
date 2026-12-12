@@ -13,7 +13,7 @@ namespace EnterpriseCommerce.Notification.Api.Security;
 /// <c>customer</c> scheme accepts only the storefront audience, the <c>merchant</c> scheme only the merchant audience, and
 /// the <c>service</c> scheme only Notification's own service audience. Each route group's policy is bound to its own
 /// scheme, so a token of another audience fails <i>authentication</i> and answers <c>401</c>, not <c>403</c>. The policies
-/// themselves are declared with the endpoints (history and preferences in M7); the security-email intake's is here.
+/// are declared here: the history, the preferences (either user scheme) and the security-email intake.
 /// </para>
 /// <para>
 /// The fallback policy denies every endpoint that states no policy (health checks and the development OpenAPI document are
@@ -30,6 +30,12 @@ internal static class NotificationSecuritySetup
 
     /// <summary>The authentication scheme of service tokens (the internal endpoint).</summary>
     public const string ServiceScheme = "service";
+
+    /// <summary>The storefront customer's history (the <c>customer</c> scheme only).</summary>
+    public const string CustomerPolicy = "customer-user";
+
+    /// <summary>Preferences: a storefront customer or a merchant user, each through its own scheme, naming the same subject.</summary>
+    public const string PreferencesPolicy = "preferences-user";
 
     /// <summary>The allow-listed service caller of the security-email intake (ADR-042 section 1).</summary>
     public const string SecurityEmailServicePolicy = "security-email-service";
@@ -63,11 +69,25 @@ internal static class NotificationSecuritySetup
                 ServiceScheme,
                 new ResourceServerTokenSettings(authentication.Issuer!, authentication.MetadataAddress, [authentication.EffectiveServiceAudience], requireHttps));
 
+        var customerAudiences = authentication.EffectiveCustomerAudiences.ToArray();
+        var merchantAudiences = authentication.EffectiveMerchantAudiences.ToArray();
         var securityEmailClients = callers.AllowedClientIds.ToHashSet(StringComparer.Ordinal);
         var serviceAudience = authentication.EffectiveServiceAudience;
 
         builder.Services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAssertion(_ => false).Build())
+            .AddPolicy(CustomerPolicy, policy => policy
+                .AddAuthenticationSchemes(CustomerScheme)
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                    customerAudiences.Any(audience => CallerClaims.HasAudience(context.User, audience))
+                    && CallerClaims.UserSubjectOf(context.User) is not null))
+            .AddPolicy(PreferencesPolicy, policy => policy
+                .AddAuthenticationSchemes(CustomerScheme, MerchantScheme)
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                    customerAudiences.Concat(merchantAudiences).Any(audience => CallerClaims.HasAudience(context.User, audience))
+                    && CallerClaims.UserSubjectOf(context.User) is not null))
             .AddPolicy(SecurityEmailServicePolicy, policy => policy
                 .AddAuthenticationSchemes(ServiceScheme)
                 .RequireAuthenticatedUser()

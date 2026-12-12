@@ -1,6 +1,8 @@
 using EnterpriseCommerce.Notification.Api.Diagnostics;
 using EnterpriseCommerce.Notification.Api.ExceptionHandling;
 using EnterpriseCommerce.Notification.Api.Hosting;
+using EnterpriseCommerce.Notification.Api.Notifications;
+using EnterpriseCommerce.Notification.Api.Preferences;
 using EnterpriseCommerce.Notification.Api.Security;
 using EnterpriseCommerce.Notification.Api.SecurityEmails;
 using EnterpriseCommerce.Notification.Application;
@@ -44,6 +46,7 @@ builder.Services
     .AddNotificationInfrastructure(builder.Configuration);
 builder.AddNotificationDataProtection();
 builder.AddNotificationSecurity();
+builder.Services.AddNotificationRateLimiting(builder.Configuration);
 
 var app = builder.Build();
 
@@ -54,6 +57,22 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Notific
 }
 
 app.UseMiddleware<CorrelationIdMiddleware>();
+
+// No answer of the public API may be kept by a shared cache, a problem or a refusal included: the middleware sets the header
+// before any later component answers (authentication refusals never reach an endpoint filter).
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/internal"))
+    {
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Task.CompletedTask;
+        });
+    }
+
+    await next();
+});
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -79,6 +98,8 @@ if (app.Environment.IsDevelopment())
 
 app.MapNotificationHealthChecks();
 app.MapSecurityEmailEndpoints();
+app.MapNotificationEndpoints();
+app.MapPreferenceEndpoints();
 
 // Start and wait explicitly instead of app.RunAsync(). RunAsync disposes the host the moment the start fails, and a host that
 // refuses to start (invalid configuration, validated at startup) then races the integration tests' host factory, which still

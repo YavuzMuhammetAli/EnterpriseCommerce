@@ -113,10 +113,10 @@ public sealed class HostTests(NotificationApiFixture fixture) : IClassFixture<No
     [InlineData("merchant")]
     public async Task AValidUserTokenToAnUnknownEndpoint_IsStillDeniedByTheFallbackPolicy(string kind)
     {
-        // No endpoint exists yet (M1). A valid token reaches no route: the fallback policy denies by default.
+        // The route does not exist, so no policy names it: the fallback policy denies by default, whatever the token.
         await using var factory = fixture.CreateFactory(NotificationApiFixture.UnreachableConnection);
         using var client = factory.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/notifications");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/unknown-resource");
         request.Headers.Authorization = new("Bearer", kind == "customer" ? fixture.CustomerToken("subject-1") : fixture.MerchantToken("subject-1"));
 
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);

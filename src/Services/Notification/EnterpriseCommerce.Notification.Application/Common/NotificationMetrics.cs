@@ -18,6 +18,7 @@ public static class NotificationMetrics
     private static readonly Counter<long> Suppressed = Meter.CreateCounter<long>("notification.suppressed", description: "Notifications deliberately not sent, by reason.");
     private static readonly Counter<long> InterventionsExpired = Meter.CreateCounter<long>("notification.interventions_expired", description: "Notifications that waited for an operator past their maximum age and were closed as failed.");
     private static readonly Counter<long> Handovers = Meter.CreateCounter<long>("notification.security_email.handovers", description: "Security-email handovers received from Identity, by outcome.");
+    private static readonly Counter<long> RateLimited = Meter.CreateCounter<long>("notification.api.rate_limited", description: "Public requests refused by the per-subject rate limit.");
     private static readonly Histogram<double> ProviderDuration = Meter.CreateHistogram<double>("notification.provider.duration", unit: "ms", description: "How long the email provider took per send attempt.");
 
     private static Func<NotificationBacklog>? _backlog;
@@ -46,6 +47,9 @@ public static class NotificationMetrics
 
     /// <summary>One security-email handover answered: <c>accepted</c>, <c>replayed</c>, <c>key-reuse</c> or <c>invalid</c>.</summary>
     public static void RecordHandover(string outcome) => Handovers.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    /// <summary>One public request answered <c>429</c>. No tag: a subject is never a label.</summary>
+    public static void RecordRateLimited() => RateLimited.Add(1);
 
     public static void RecordProviderDuration(TimeSpan duration) => ProviderDuration.Record(duration.TotalMilliseconds);
 }

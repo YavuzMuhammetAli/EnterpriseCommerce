@@ -2,7 +2,7 @@
 
 The HTTP API of the Notification service. The cross-service conventions (problem details, `X-Correlation-ID`, paging, `ETag` and `If-Match`, the body limit) are in [README.md](README.md).
 
-- **Status:** designed in Phase 10 (2026-12-11). **Not implemented yet.** This document is the contract the implementation is built and tested against, and it is updated with each milestone's implementation (M6 the security-email endpoint, M7 history and preferences).
+- **Status:** designed in Phase 10 (2026-12-11). The security-email endpoint (M6) and the history and preferences endpoints (M7) are implemented. This document is the contract the implementation is built and tested against.
 - **Decisions:**
   - [ADR-040](../decisions/ADR-040-notification-service-design.md): the design
   - [ADR-041](../decisions/ADR-041-email-provider-port-mailkit-smtp-adapter-and-development-sink.md): the email provider
@@ -30,7 +30,7 @@ The HTTP API of the Notification service. The cross-service conventions (problem
 - **The subject comes from the token only.** No route, query or body names a customer.
 - **No address, link or body is ever returned.** The history shows what was sent about, never to which address, and never the text.
 - **Request bodies** are JSON of at most 64 KiB (`413` above it), except the security-email endpoint (8 KiB). A member that the contract does not define answers `400`, and so does malformed JSON.
-- **Responses** carry `Cache-Control: no-store`.
+- **Responses** carry `Cache-Control: no-store`: every answer under `/api` and `/internal`, a problem, a `401` and a `403` included.
 - **`X-Correlation-ID`** is optional: 1 to 64 of `A-Z a-z 0-9 - _ . :`, and otherwise a new one is generated. It is echoed on the response, added to every problem, and stored on every notification it creates.
 - **Errors** are RFC 9457 problem details with `type` `https://errors.enterprisecommerce.example/notification/<code>` (section 8). They never carry exception, SQL, provider or dependency details.
 
@@ -47,7 +47,7 @@ Notification has **three authentication schemes**, each with a single audience a
 | Preferences, merchant | `merchant`, `ec-merchant` (`Notification:Authentication:MerchantAudiences`) | the same |
 | Internal: `/internal/v1/security-emails` | `service`, `notification-api` (`Notification:Authentication:ServiceAudience`) | `ec_ptype=service`, scope `svc.notification.security-email`, a client in `Notification:SecurityEmails:AllowedClientIds` |
 
-- **The preferences routes accept either user audience,** each through its own scheme, and both name the same subject. A merchant token is not accepted by the history routes.
+- **The preferences routes accept either user audience,** each through its own scheme, and both name the same subject. A merchant token is not accepted by the history routes. Both audiences see and change the same state: all three categories are listed whichever token reads them (a subject that is both a customer and a merchant member has one preference state).
 - **`401`:** no token, another audience, another issuer, an unknown signing key, an expired token, or a token that is not `at+jwt`.
 - **`403`:** a token of the route's own audience that is not allowed: a service token on a user route, a user token on the internal route, a missing scope, or a client outside the allow-list.
 - **Ignored:** tenant, role or customer claims a token might carry. The Gateway does not authorize.
@@ -55,7 +55,8 @@ Notification has **three authentication schemes**, each with a single audience a
 
 ### 2.2 Rate limiting
 
-- **The public routes** (history and preferences) have a **fixed-window limiter per subject.** A request over the limit answers `429` with `Retry-After` (seconds) and a problem of type `rate-limited`. The window and the limit are configuration (`Notification:RateLimiting:*`, defaults fixed in Phase 10 M7).
+- **The public routes** (history and preferences) have a **fixed-window limiter per subject.** A request over the limit answers `429` with `Retry-After` (seconds) and a problem of type `rate-limited`. The window and the limit are configuration (`Notification:RateLimiting:PermitLimit`, default **60**, 1 to 10000, and `Notification:RateLimiting:WindowSeconds`, default **60**, 1 to 3600; an invalid value stops the startup).
+- **One allowance per subject** is shared by the history and the preferences routes, and by both user schemes of that subject. The limiter runs after authentication, so a request without a valid token is refused (`401`, `403`) and never uses a subject's allowance. `Retry-After` is the whole seconds until the window ends (at least 1).
 - **The internal endpoint is not rate limited by subject.** Its caller is one trusted service and its retries are bounded by Identity.
 - The limit is per service instance, not shared. Notification has no distributed counter (a production gate, [PHASE_10_NOTIFICATION.md](../architecture/PHASE_10_NOTIFICATION.md#11-production-readiness-gates)).
 
@@ -110,7 +111,7 @@ The categories are `Security`, `OrderUpdates` and `MerchantOrderActivity` (ADR-0
 
 - **A mandatory category is always `enabled: true`.**
 - **`MerchantOrderActivity` is `enabled: true` when the subject has never changed it** (on by default).
-- **The tag** covers the subject's whole preference state. It changes when any category changes. A subject with no stored preference has a stable tag.
+- **The tag** covers the subject's whole preference state. It changes when any category changes. A subject with no stored preference has the stable tag `"0"`; the tag is the quoted version, which starts at 0 and grows by 1 with every real change.
 - `category` is an open set. A client ignores a category it does not know.
 
 ### 4.2 Change
