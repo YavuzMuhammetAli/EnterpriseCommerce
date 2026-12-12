@@ -67,6 +67,7 @@ public sealed class InternalPathExposureTests(KestrelGatewayFixture gateway) : I
             "/internal/v1/cart/checkout-snapshots",
             "/internal/v1/cart/checkout-completions",
             "/internal/v1/orders",
+            "/internal/v1/security-emails",
         })
         {
             var response = await gateway.SendAsync("POST", target, host);
@@ -123,6 +124,10 @@ public sealed class InternalPathExposureTests(KestrelGatewayFixture gateway) : I
     [InlineData("/api/v1/orders/x/..%2F..%2F..%2F..%2Finternal/v1/cart/checkout-completions")]
     [InlineData("/api/v1/orders/%252e%252e/%252e%252e/%252e%252e/internal/v1/orders")]
     [InlineData("/api/v1/orders/..%5C..%5C..%5Cinternal/v1/cart")]
+    [InlineData("/api/v1/notifications/../../../internal/v1/security-emails")]
+    [InlineData("/api/v1/notifications/%2e%2e/%2e%2e/%2e%2e/internal/v1/security-emails")]
+    [InlineData("/api/v1/notifications/preferences/..%2F..%2F..%2F..%2Finternal/v1/security-emails")]
+    [InlineData("/INTERNAL/v1/security-emails")]
     [InlineData("http://localhost:5000/internal/v1/accounts/1/disable")]
     [InlineData("http://localhost:5000/identity/internal/v1/accounts/1/disable")]
     public async Task AlternatePathForms_CannotBypassTheBlock(string target)
@@ -202,6 +207,20 @@ public sealed class InternalPathExposureTests(KestrelGatewayFixture gateway) : I
     [InlineData("GET", $"/api/v1/orders/{TenantId}")]
     [InlineData("POST", $"/api/v1/orders/{TenantId}/cancel")]
     public async Task TheOrderApi_IsForwarded(string method, string target)
+    {
+        var response = await gateway.SendAsync(method, target, "localhost:7000");
+
+        Assert.True(response.Forwarded, $"{target} was not forwarded (status {response.Status}).");
+        Assert.Equal(200, response.Status);
+        Assert.Equal(target, response.BackendTarget);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/v1/notifications?page=2&pageSize=10")]
+    [InlineData("GET", $"/api/v1/notifications/{TenantId}")]
+    [InlineData("GET", "/api/v1/notifications/preferences")]
+    [InlineData("PUT", "/api/v1/notifications/preferences/OrderUpdates")]
+    public async Task TheNotificationApi_IsForwarded(string method, string target)
     {
         var response = await gateway.SendAsync(method, target, "localhost:7000");
 

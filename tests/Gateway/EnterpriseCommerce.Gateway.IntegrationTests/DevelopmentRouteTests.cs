@@ -23,6 +23,7 @@ public sealed class DevelopmentRouteTests : IDisposable
         builder.UseSetting("ReverseProxy:Clusters:order:Destinations:primary:Address", "http://127.0.0.1:1/");
         builder.UseSetting("ReverseProxy:Clusters:payment:Destinations:primary:Address", "http://127.0.0.1:1/");
         builder.UseSetting("ReverseProxy:Clusters:fulfillment:Destinations:primary:Address", "http://127.0.0.1:1/");
+        builder.UseSetting("ReverseProxy:Clusters:notification:Destinations:primary:Address", "http://127.0.0.1:1/");
     });
 
     [Fact]
@@ -66,6 +67,34 @@ public sealed class DevelopmentRouteTests : IDisposable
     [InlineData("GET", "/internal/v1/fulfillments", HttpStatusCode.NotFound)]
     [InlineData("GET", "/api/v1/fulfillmentx/1", HttpStatusCode.NotFound)]
     public async Task OnlyTheFulfillmentApi_IsForwarded(string method, string path, HttpStatusCode expected)
+    {
+        using var client = _gateway.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://localhost:7000") });
+
+        using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path), TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public void TheNotificationRoute_ExposesOnlyTheNotificationApi()
+    {
+        // ADR-040: customers read their history and preferences under /api/v1/notifications; the security-email intake is internal and never routed.
+        var route = Assert.Single(Routes(), candidate => candidate.Name.StartsWith("notification", StringComparison.Ordinal));
+
+        Assert.Equal("notification-api", route.Name);
+        Assert.Equal("/api/v1/notifications/{**catch-all}", route.Path);
+        Assert.Equal(["localhost:7000"], route.Hosts);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/v1/notifications", HttpStatusCode.BadGateway)]
+    [InlineData("GET", "/api/v1/notifications/0196f0a0-0000-7000-8000-000000000009", HttpStatusCode.BadGateway)]
+    [InlineData("GET", "/api/v1/notifications/preferences", HttpStatusCode.BadGateway)]
+    [InlineData("PUT", "/api/v1/notifications/preferences/OrderUpdates", HttpStatusCode.BadGateway)]
+    [InlineData("POST", "/internal/v1/security-emails", HttpStatusCode.NotFound)]
+    [InlineData("POST", "/api/v1/notifications/../../../internal/v1/security-emails", HttpStatusCode.NotFound)]
+    [InlineData("GET", "/api/v1/notificationsx/1", HttpStatusCode.NotFound)]
+    public async Task OnlyTheNotificationApi_IsForwarded(string method, string path, HttpStatusCode expected)
     {
         using var client = _gateway.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://localhost:7000") });
 

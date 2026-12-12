@@ -109,7 +109,7 @@ internal abstract partial class NotificationFactHandler(NotificationStager stage
     protected sealed record ParsedFact(NotificationFact Fact, (string Name, string Value)? UnknownProperty = null);
 
     [LoggerMessage(
-        EventId = 10400,
+        EventId = 10160,
         Level = LogLevel.Warning,
         Message = "{EventType} {IntegrationEventId} carries a value this version does not know ({Property} = {Value}): no notification is staged")]
     private static partial void LogUnknownValue(ILogger logger, Guid integrationEventId, string eventType, string property, string value);

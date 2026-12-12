@@ -44,6 +44,7 @@ A multi-tenant, multi-vendor e-commerce marketplace built with .NET 10 microserv
 | [PHASE_5_INVENTORY.md](docs/architecture/PHASE_5_INVENTORY.md) | Phase 5: the Inventory service, its design, evidence, measurements and production gates |
 | [INVENTORY_API_CONTRACT.md](docs/api/INVENTORY_API_CONTRACT.md) | Inventory API contract (merchant stock management, internal reservations) |
 | [INVENTORY_OPERATIONS.md](docs/operations/INVENTORY_OPERATIONS.md) | Inventory operations: configuration, health, migrations, failure modes |
+| [NOTIFICATION_OPERATIONS.md](docs/operations/NOTIFICATION_OPERATIONS.md) | Notification operations: configuration, health, metrics, runbooks (interventions, dead letters, provider outage, credential and key rotation), production activation |
 
 ## Technology stack
 

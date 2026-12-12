@@ -111,13 +111,13 @@ internal sealed partial class MerchantRecipientDirectory(
     }
 
     [LoggerMessage(
-        EventId = 10310,
+        EventId = 10140,
         Level = LogLevel.Warning,
         Message = "No usable notification recipients from Tenant & Merchant ({Failure}, HTTP {StatusCode}, {ExceptionType}); the delivery is deferred")]
     private static partial void LogUnavailable(ILogger logger, string failure, int statusCode, string exceptionType);
 
     [LoggerMessage(
-        EventId = 10311,
+        EventId = 10141,
         Level = LogLevel.Error,
         Message = "Tenant & Merchant answered the notification recipients with a body that breaks its contract; the notification needs an operator")]
     private static partial void LogContractViolation(ILogger logger);

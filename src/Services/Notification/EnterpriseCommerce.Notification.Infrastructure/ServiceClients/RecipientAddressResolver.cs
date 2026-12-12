@@ -109,13 +109,13 @@ internal sealed partial class RecipientAddressResolver(
     }
 
     [LoggerMessage(
-        EventId = 10320,
+        EventId = 10150,
         Level = LogLevel.Warning,
         Message = "No usable notification address from Identity ({Failure}, HTTP {StatusCode}, {ExceptionType}); the delivery is deferred")]
     private static partial void LogUnavailable(ILogger logger, string failure, int statusCode, string exceptionType);
 
     [LoggerMessage(
-        EventId = 10321,
+        EventId = 10151,
         Level = LogLevel.Error,
         Message = "Identity answered a notification address with a body that breaks its contract; the notification needs an operator")]
     private static partial void LogContractViolation(ILogger logger);

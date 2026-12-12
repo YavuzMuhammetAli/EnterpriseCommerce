@@ -180,6 +180,60 @@ public sealed class SecurityContentProtectionTests : IDisposable
     }
 
     [Fact]
+    public void AfterARotation_TheKeysOfThePreviousCertificate_StillOpenTheContent()
+    {
+        var keys = Path.Combine(_directory, "keys");
+        var certificateA = NewCertificate("rotation-a", "pw-a");
+        var certificateB = NewCertificate("rotation-b", "pw-b");
+        byte[] ciphertext;
+        using (var first = HostRing(keys, certificateA, "pw-a"))
+        {
+            ciphertext = ProtectorOver(first.GetRequiredService<IDataProtectionProvider>()).Protect(Content);
+        }
+
+        // B is the active certificate and A the previous one: the ring written under A is still read.
+        var services = new ServiceCollection();
+        DataProtectionSetup.Configure(
+            services,
+            new NotificationDataProtectionSettings
+            {
+                KeyDirectory = keys,
+                KeyEncryptionCertificatePath = certificateB,
+                KeyEncryptionCertificatePassphrase = "pw-b",
+                PreviousKeyEncryptionCertificatePath = certificateA,
+                PreviousKeyEncryptionCertificatePassphrase = "pw-a",
+            },
+            isDevelopment: false);
+        using var rotated = services.BuildServiceProvider();
+        var opened = ProtectorOver(rotated.GetRequiredService<IDataProtectionProvider>()).Unprotect(ciphertext);
+
+        Assert.False(opened.Failed);
+        Assert.Equal(Content.Link, opened.Content!.Link);
+    }
+
+    [Fact]
+    public void ThePreviousCertificate_NeedsAnActiveOne_AndMustBeReadable()
+    {
+        Assert.Contains(
+            DataProtectionSetup.Validate(new NotificationDataProtectionSettings { KeyDirectory = _directory, PreviousKeyEncryptionCertificatePath = "/old.pfx" }, isDevelopment: true),
+            e => e.Contains("PreviousKeyEncryptionCertificatePath needs a KeyEncryptionCertificatePath", StringComparison.Ordinal));
+
+        var active = NewCertificate("active", "pw");
+        var failure = Assert.Throws<InvalidOperationException>(() =>
+            DataProtectionSetup.Configure(
+                new ServiceCollection(),
+                new NotificationDataProtectionSettings
+                {
+                    KeyDirectory = _directory,
+                    KeyEncryptionCertificatePath = active,
+                    KeyEncryptionCertificatePassphrase = "pw",
+                    PreviousKeyEncryptionCertificatePath = Path.Combine(_directory, "absent-previous.pfx"),
+                },
+                isDevelopment: false));
+        Assert.Contains("PreviousKeyEncryptionCertificatePath", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheSettings_AreValidated_AndOutsideDevelopmentAKeyDirectoryAndACertificateAreRequired()
     {
         Assert.Empty(DataProtectionSetup.Validate(new NotificationDataProtectionSettings(), isDevelopment: true));

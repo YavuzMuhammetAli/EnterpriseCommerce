@@ -71,11 +71,11 @@ internal sealed partial class GlobalExceptionHandler(
     }
 
     // Event IDs 10000 to 10199 are reserved for Notification (PHASE_10_NOTIFICATION.md section 2).
-    [LoggerMessage(EventId = 10000, Level = LogLevel.Error, Message = "Unhandled exception while processing {RequestMethod} {RequestPath}")]
+    [LoggerMessage(EventId = 10010, Level = LogLevel.Error, Message = "Unhandled exception while processing {RequestMethod} {RequestPath}")]
     private static partial void LogUnhandledException(ILogger logger, Exception exception, string requestMethod, PathString requestPath);
 
     [LoggerMessage(
-        EventId = 10001,
+        EventId = 10011,
         Level = LogLevel.Error,
         Message = "Notification database unavailable while processing {RequestMethod} {RequestPath}; answered 503")]
     private static partial void LogDataStoreUnavailable(ILogger logger, Exception exception, string requestMethod, PathString requestPath);

@@ -85,6 +85,7 @@ One SQL Server instance hosts every SQL service's own database (ADR-011 rule 5),
 | Order | `ConnectionStrings__OrderDatabase` | `EnterpriseCommerce_Order` |
 | Payment | `ConnectionStrings__PaymentDatabase` | `EnterpriseCommerce_Payment` |
 | Fulfillment | `ConnectionStrings__FulfillmentDatabase` | `EnterpriseCommerce_Fulfillment` |
+| Notification | `ConnectionStrings__NotificationDatabase` | `EnterpriseCommerce_Notification` |
 
 Catalog is the MongoDB service (ADR-011). Its database is `catalog` by default (`Catalog__Database__DatabaseName`), and its connection string uses the MongoDB setting above (with `MONGO_PORT=27018` when a local `mongod` holds 27017):
 
@@ -94,7 +95,7 @@ Catalog is the MongoDB service (ADR-011). Its database is `catalog` by default (
 
 The Compose MongoDB is a standalone node: it has no multi-document transactions, which is why Catalog writes single documents only and publishes no events yet ([ADR-024](../../docs/decisions/ADR-024-catalog-service-design.md) section 13). Catalog creates its indexes itself at startup. Operations: [CATALOG_OPERATIONS.md](../../docs/operations/CATALOG_OPERATIONS.md).
 
-Append `;Database=<name>` to the SQL Server setting above. In Development, `Identity__Database__ApplyMigrationsAtStartup=true` `TenantMerchant__Database__ApplyMigrationsAtStartup=true`, `Inventory__Database__ApplyMigrationsAtStartup=true`, `Cart__Database__ApplyMigrationsAtStartup=true`, `Order__Database__ApplyMigrationsAtStartup=true`, `Payment__Database__ApplyMigrationsAtStartup=true` and `Fulfillment__Database__ApplyMigrationsAtStartup=true` apply the migrations at startup. Integration tests create and drop their own throwaway databases (`EC_TEST_SQLSERVER`, [docs/testing](../../docs/testing/README.md)).
+Append `;Database=<name>` to the SQL Server setting above. In Development, `Identity__Database__ApplyMigrationsAtStartup=true` `TenantMerchant__Database__ApplyMigrationsAtStartup=true`, `Inventory__Database__ApplyMigrationsAtStartup=true`, `Cart__Database__ApplyMigrationsAtStartup=true`, `Order__Database__ApplyMigrationsAtStartup=true`, `Payment__Database__ApplyMigrationsAtStartup=true`, `Fulfillment__Database__ApplyMigrationsAtStartup=true` and `Notification__Database__ApplyMigrationsAtStartup=true` apply the migrations at startup. Integration tests create and drop their own throwaway databases (`EC_TEST_SQLSERVER`, [docs/testing](../../docs/testing/README.md)).
 
 ## Cart's cache (`redis` profile)
 
@@ -121,6 +122,7 @@ docker compose exec redis-sessions redis-cli config get maxmemory-policy   # noe
 - The topics are declared in [kafka/topics.txt](kafka/topics.txt). The one-shot `kafka-init` service creates them once the broker is healthy (idempotent, `--if-not-exists`). `up -d --wait` does not wait for a one-shot container to finish, so confirm with `docker compose --profile kafka wait kafka-init` (exit code 0).
 - Tenant & Merchant publishes to `tenant-merchant.events` with `TenantMerchant__Kafka__BootstrapServers=127.0.0.1:9094` ([TENANT_MERCHANT_EVENT_RELAY.md](../../docs/operations/TENANT_MERCHANT_EVENT_RELAY.md)).
 - Inventory publishes to `inventory.events` with `Inventory__Kafka__BootstrapServers=127.0.0.1:9094` ([INVENTORY_OPERATIONS.md](../../docs/operations/INVENTORY_OPERATIONS.md)). On a broker started before Phase 5, run `docker compose --profile kafka run --rm kafka-init` once to create the new topic.
+- Notification consumes `order.events`, `payment.events` and `fulfillment.events` with `Notification__Kafka__BootstrapServers=127.0.0.1:9094` and dead-letters to `notification.orders.dlt`, `notification.payments.dlt` and `notification.fulfillments.dlt` ([NOTIFICATION_OPERATIONS.md](../../docs/operations/NOTIFICATION_OPERATIONS.md)). On a broker started before Phase 10, run `docker compose --profile kafka run --rm kafka-init` once to create the three dead-letter topics.
 - The external listener is published on `127.0.0.1` only, and advertises `127.0.0.1:9094`, not `localhost`: where `localhost` resolves to `::1` first (Windows), a client of an advertised `localhost` tried IPv6 first and waited about 2 seconds for each refused connect ([docs/testing TS-5](../../docs/testing/README.md)). Use `127.0.0.1:9094` as the bootstrap servers too. A broker created before this change still advertises `localhost`; `docker compose --profile kafka up -d --wait` recreates it with the new setting and keeps its data volume.
 - Replication factor is 1, which is suitable for local development only.
 
@@ -145,4 +147,8 @@ docker compose --profile mailsink down
 ```
 
 The sink provider is accepted only on loopback or the Compose host `mailpit`, with no TLS and no credentials, and it is
-refused outside Development.
+refused outside Development. Without any provider in Development, Notification starts and every email waits for an operator
+(`email-provider-not-configured`). A real SMTP provider (`Notification__Email__Provider=Smtp`) needs `Host`, `Port`, `Security`,
+`Username` and the secret `Notification__Email__Secret`, which belongs in the environment or a secret store and never in
+`.env` or the repository. The Notification integration tests that use the sink read `EC_TEST_MAILPIT` (for example
+`127.0.0.1:1025`) and optionally `EC_TEST_MAILPIT_API`. All settings: [NOTIFICATION_OPERATIONS.md](../../docs/operations/NOTIFICATION_OPERATIONS.md).

@@ -233,7 +233,7 @@ internal sealed partial class SmtpEmailSender(EmailSettings settings, TimeProvid
         return result;
     }
 
-    [LoggerMessage(EventId = 10200, Level = LogLevel.Warning, Message = "The email provider did not accept notification {NotificationId}: {Outcome} ({ErrorCode}, enhanced status {EnhancedStatus})")]
+    [LoggerMessage(EventId = 10120, Level = LogLevel.Warning, Message = "The email provider did not accept notification {NotificationId}: {Outcome} ({ErrorCode}, enhanced status {EnhancedStatus})")]
     private static partial void LogNotAccepted(ILogger logger, Guid notificationId, string outcome, string? errorCode, string? enhancedStatus);
 }
 

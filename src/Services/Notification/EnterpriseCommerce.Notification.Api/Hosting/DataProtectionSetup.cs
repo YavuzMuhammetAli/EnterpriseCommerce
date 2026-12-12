@@ -29,6 +29,14 @@ internal sealed class NotificationDataProtectionSettings
     public string? KeyEncryptionCertificatePath { get; set; }
 
     public string? KeyEncryptionCertificatePassphrase { get; set; }
+
+    /// <summary>
+    /// During a certificate rotation: a PKCS#12 file with the previous certificate. Keys that it protects stay readable, and new
+    /// keys are protected with <see cref="KeyEncryptionCertificatePath" />. Remove it once no key it protects is in use. Never committed.
+    /// </summary>
+    public string? PreviousKeyEncryptionCertificatePath { get; set; }
+
+    public string? PreviousKeyEncryptionCertificatePassphrase { get; set; }
 }
 
 internal static class DataProtectionSetup
@@ -59,7 +67,13 @@ internal static class DataProtectionSetup
         if (!string.IsNullOrWhiteSpace(settings.KeyEncryptionCertificatePath))
         {
             // The same certificate also decrypts: ASP.NET Core registers it for decryption, no certificate store needed.
-            dataProtection.ProtectKeysWithCertificate(LoadCertificate(settings));
+            dataProtection.ProtectKeysWithCertificate(LoadCertificate(settings, settings.KeyEncryptionCertificatePath!, settings.KeyEncryptionCertificatePassphrase, nameof(settings.KeyEncryptionCertificatePath)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(settings.PreviousKeyEncryptionCertificatePath))
+        {
+            // Rotation: keys encrypted under the previous certificate are still decrypted; nothing new is encrypted with it.
+            dataProtection.UnprotectKeysWithAnyCertificate(LoadCertificate(settings, settings.PreviousKeyEncryptionCertificatePath, settings.PreviousKeyEncryptionCertificatePassphrase, nameof(settings.PreviousKeyEncryptionCertificatePath)));
         }
     }
 
@@ -86,33 +100,39 @@ internal static class DataProtectionSetup
         {
             yield return $"{NotificationDataProtectionSettings.SectionName}:KeyEncryptionCertificatePath needs a KeyDirectory.";
         }
+
+        if (!string.IsNullOrWhiteSpace(settings.PreviousKeyEncryptionCertificatePath) && string.IsNullOrWhiteSpace(settings.KeyEncryptionCertificatePath))
+        {
+            yield return $"{NotificationDataProtectionSettings.SectionName}:PreviousKeyEncryptionCertificatePath needs a KeyEncryptionCertificatePath (the certificate that protects new keys).";
+        }
     }
 
-    private static X509Certificate2 LoadCertificate(NotificationDataProtectionSettings settings)
+    private static X509Certificate2 LoadCertificate(NotificationDataProtectionSettings settings, string configuredPath, string? passphrase, string settingName)
     {
-        var path = Environment.ExpandEnvironmentVariables(settings.KeyEncryptionCertificatePath!);
+        var path = Environment.ExpandEnvironmentVariables(configuredPath);
         if (!File.Exists(path))
         {
-            throw new InvalidOperationException($"Invalid Notification Data Protection configuration: {NotificationDataProtectionSettings.SectionName}:KeyEncryptionCertificatePath does not name an existing file.");
+            throw new InvalidOperationException($"Invalid Notification Data Protection configuration: {NotificationDataProtectionSettings.SectionName}:{settingName} does not name an existing file.");
         }
 
         X509Certificate2 certificate;
         try
         {
-            certificate = X509CertificateLoader.LoadPkcs12FromFile(path, settings.KeyEncryptionCertificatePassphrase);
+            certificate = X509CertificateLoader.LoadPkcs12FromFile(path, passphrase);
         }
         catch (CryptographicException)
         {
-            throw new InvalidOperationException($"Invalid Notification Data Protection configuration: {NotificationDataProtectionSettings.SectionName}:KeyEncryptionCertificatePath is not a readable PKCS#12 file (or its password is wrong).");
+            throw new InvalidOperationException($"Invalid Notification Data Protection configuration: {NotificationDataProtectionSettings.SectionName}:{settingName} is not a readable PKCS#12 file (or its password is wrong).");
         }
 
         if (!certificate.HasPrivateKey)
         {
             certificate.Dispose();
-            throw new InvalidOperationException($"Invalid Notification Data Protection configuration: {NotificationDataProtectionSettings.SectionName}:KeyEncryptionCertificatePath has no private key.");
+            throw new InvalidOperationException($"Invalid Notification Data Protection configuration: {NotificationDataProtectionSettings.SectionName}:{settingName} has no private key.");
         }
 
-        if (certificate.NotAfter.ToUniversalTime() <= DateTime.UtcNow)
+        // Only the active certificate must be valid: an expired previous certificate still decrypts the keys it protected.
+        if (settingName == nameof(NotificationDataProtectionSettings.KeyEncryptionCertificatePath) && certificate.NotAfter.ToUniversalTime() <= DateTime.UtcNow)
         {
             certificate.Dispose();
             throw new InvalidOperationException($"Invalid Notification Data Protection configuration: {NotificationDataProtectionSettings.SectionName}:KeyEncryptionCertificatePath has expired.");

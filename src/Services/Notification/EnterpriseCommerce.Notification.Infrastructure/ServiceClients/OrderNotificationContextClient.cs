@@ -116,13 +116,13 @@ internal sealed partial class OrderNotificationContextClient(
     private static partial Regex Currency();
 
     [LoggerMessage(
-        EventId = 10300,
+        EventId = 10130,
         Level = LogLevel.Warning,
         Message = "No usable notification context of order {OrderId} from Order ({Failure}, HTTP {StatusCode}, {ExceptionType}); the delivery is deferred")]
     private static partial void LogUnavailable(ILogger logger, Guid orderId, string failure, int statusCode, string exceptionType);
 
     [LoggerMessage(
-        EventId = 10301,
+        EventId = 10131,
         Level = LogLevel.Error,
         Message = "Order answered the notification context of order {OrderId} with a body that breaks its contract; the notification needs an operator")]
     private static partial void LogContractViolation(ILogger logger, Guid orderId);
